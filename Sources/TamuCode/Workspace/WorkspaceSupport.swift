@@ -75,6 +75,8 @@ protocol WorkspaceHost: AnyObject {
 
     /// Tells every project of a switch of the branch, the one that began it included
     func tellAll(_ news: SwitchNews)
+    /// git may be run now where it was not, in this project and in any other of the same repository
+    func gitPermissionsChanged()
     /// The name of another project that has unsaved edits in the repository with this top folder (in any file,
     /// when that is not known); nil when there is none
     func projectWithUnsavedEdits(in top: URL?, besides workspace: Workspace) -> String?
@@ -151,6 +153,10 @@ struct WorkspaceEnvironment: Sendable {
     var relocateGit: @MainActor () async -> Bool = {
         await Task.detached(priority: .utility) { GitClient.relocate() }.value
     }
+    /// Lets git run in a repository that the user was asked about, and says where to ask. Tests replace them: what is
+    /// allowed is known to the whole process.
+    var allowGit: @MainActor (GitPermissions.Question) -> Void = { GitPermissions.shared.allow($0) }
+    var askBeforeGit: @MainActor (GitPermissions.Policy) -> Void = { GitPermissions.shared.policy = $0 }
     /// Moves a file or folder to the Trash. Tests replace it: the real Trash is the user's.
     var trash: @MainActor (URL) throws -> Void = { try FileOperations.trash($0) }
     /// Opens a file in the app the Mac has for it. Tests replace it: another app would start.

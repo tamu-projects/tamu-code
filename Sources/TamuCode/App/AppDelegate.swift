@@ -29,7 +29,7 @@ final class AppContext {
         if let settingsFile { SettingsMigration.run(from: defaults, to: settingsFile) }
         // Until a language is chosen in the settings, the app speaks the system's
         settings = AppSettings(defaults: defaults, file: settingsFile,
-                               fallbackLanguage: .preferred(from: Locale.preferredLanguages))
+                               fallbackLanguage: .preferred(from: AppSettings.preferredLanguages(defaults: defaults)))
         keyBindings = KeyBindingStore(defaults: defaults, file: settingsFile)
         windows = Windows(settings: settings, keyBindings: keyBindings, sessionStore: SessionStore(defaults: defaults))
         stage = WindowStage(first: windows.first, icons: icons)
@@ -56,9 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Created on first use, which is when the first window is built: by then the application object exists.
     /// (Created together with the delegate, the editor's text view came before it, and AppKit complained
     /// that the font manager already existed.)
-    private(set) lazy var context = AppContext(arguments: Array(CommandLine.arguments.dropFirst()),
-                                               defaults: AppDefaults.store, settingsFile: .standard, iconStore: .standard,
-                                               iconCache: .standard)
+    private(set) lazy var context: AppContext = {
+        // Known before a folder is opened again: the user is not asked twice
+        GitPermissions.shared.keep(in: AppDefaults.store)
+        return AppContext(arguments: Array(CommandLine.arguments.dropFirst()),
+                          defaults: AppDefaults.store, settingsFile: .standard, iconStore: .standard, iconCache: .standard)
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         context.dispatcher.install()

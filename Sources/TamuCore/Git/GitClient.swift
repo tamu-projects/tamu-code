@@ -23,11 +23,23 @@ package enum GitClient {
     @discardableResult
     package static func relocate() -> Bool { GitLocator.shared.relocate() != nil }
 
-    private static func process(_ args: [String], in dir: URL?, environment: [String: String]) throws -> Process {
+    /// Where git is told to work, and that a folder is no repository for merely looking like the inside of a `.git`:
+    /// such a folder can be a part of what was cloned, and its settings would be somebody else's (`GitPermissions`).
+    /// The setting is the user's to make, and one that is given like this counts as that.
+    private static func place(_ dir: URL) -> [String] { ["-c", "safe.bareRepository=explicit", "-C", dir.path] }
+
+    /// The one place where git is started in a folder. `isAllowed` is for `GitPermissions`, which has to ask git
+    /// before it can say; everybody else is refused where git may not be run.
+    private static func process(_ args: [String], in dir: URL?, environment: [String: String],
+                                isAllowed: Bool = false) throws -> Process {
         guard let exe = executable else { throw Failure(message: "git not found") }
+        if let dir, !isAllowed, GitPermissions.shared.answer(for: dir) != .allowed {
+            // With a status: this is an answer, which stays until the user gives another one
+            throw Failure(message: "git is not allowed to run in this repository", status: 128)
+        }
         let p = Process()
         p.executableURL = exe
-        p.arguments = (dir.map { ["-C", $0.path] } ?? []) + args
+        p.arguments = (dir.map(place) ?? []) + args
         p.standardInput = FileHandle.nullDevice
         p.environment = self.environment(from: ProcessInfo.processInfo.environment, adding: environment)
         return p
@@ -49,18 +61,31 @@ package enum GitClient {
     /// - A repository that was cloned without all of its objects fetches a missing one whenever a command
     ///   needs it (a blame, the diff of an old commit). That would be the app going out to the network
     ///   without having been asked, with nothing to keep git from asking questions and no time limit: it
-    ///   is turned off, and such a command fails. The calls that may fetch say so themselves (`GitBranches`).
+    ///   is turned off, and such a command fails. The calls that may fetch say so themselves (`GitBranches`),
+    ///   with "0", which is to have no such variable. Handed on as it is, it would tell the git that serves a
+    ///   remote on this disk to fetch as well, with the command that the settings of that repository name.
     package static func environment(from inherited: [String: String], adding given: [String: String]) -> [String: String] {
         var environment = inherited.filter { !placeVariables.contains($0.key) }
         environment["GIT_NO_LAZY_FETCH"] = "1"
-        return environment.merging(given) { _, new in new }
+        environment.merge(given) { _, new in new }
+        if environment["GIT_NO_LAZY_FETCH"] == "0" { environment["GIT_NO_LAZY_FETCH"] = nil }
+        return environment
+    }
+
+    /// For `GitPermissions` alone: runs git without asking whether it may. Only for what starts nothing, whatever the
+    /// repository says.
+    static func ask(_ args: [String], in dir: URL) throws -> Data {
+        try output(of: process(args, in: dir, environment: [:], isAllowed: true), okStatuses: [0], timeout: nil)
     }
 
     /// Throws unless the exit status is one of `okStatuses`. With a `timeout`, git is ended when it has not
     /// finished by then (a call that talks to a server can wait for ever), and that throws too.
     package static func runData(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0],
                                 environment: [String: String] = [:], timeout: TimeInterval? = nil) throws -> Data {
-        let p = try process(args, in: dir, environment: environment)
+        try output(of: process(args, in: dir, environment: environment), okStatuses: okStatuses, timeout: timeout)
+    }
+
+    private static func output(of p: Process, okStatuses: Set<Int32>, timeout: TimeInterval?) throws -> Data {
         let out = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardError = err
@@ -166,9 +191,15 @@ package enum GitClient {
     }
 
     package static func currentBranch(_ dir: URL) -> String? {
-        guard let s = try? run(["rev-parse", "--abbrev-ref", "HEAD"], in: dir) else { return nil }
+        // The short name is made from the full one: git's own puts `heads/` before it when a tag has the same name
+        guard let s = try? run(["rev-parse", "--symbolic-full-name", "HEAD"], in: dir) else { return nil }
         let branch = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        return branch.isEmpty ? nil : branch
+        return branch.isEmpty ? nil : shortName(ofBranch: branch)
+    }
+
+    /// "main" for "refs/heads/main"; anything else ("HEAD", when no branch is checked out) as it is
+    static func shortName(ofBranch ref: String) -> String {
+        ref.hasPrefix("refs/heads/") ? String(ref.dropFirst("refs/heads/".count)) : ref
     }
 
     /// The commits of all branches in topological order

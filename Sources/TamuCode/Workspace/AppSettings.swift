@@ -40,15 +40,17 @@ final class AppSettings {
         static let lineWrap = "lineWrap"
         static let lineBlame = "lineBlame"
         static let autoFetch = "autoFetch"
+        static let askBeforeGit = "askBeforeGit"
         static let backgroundProjects = "backgroundProjects"
         static let all = [language, appearance, editorFontSize, indentGuides, lineWrap, lineBlame, autoFetch,
-                          backgroundProjects, previewScripts, previewAllowsNetwork, mermaidScript]
+                          askBeforeGit, backgroundProjects, previewScripts, previewAllowsNetwork, mermaidScript]
     }
 
     var language: AppLanguage {
         didSet {
             save(Key.language, language.rawValue)
-            pinSystemLanguage()
+            // What is taken from the file need not be a choice (`reload`)
+            if !isReading { pinSystemLanguage(language) }
         }
     }
     var appearance: AppAppearance { didSet { save(Key.appearance, appearance.rawValue) } }
@@ -130,6 +132,16 @@ final class AppSettings {
     /// Whether the app fetches from the remote of the open repository every few minutes. Off unless the user
     /// chose otherwise: it is the app going out to the network by itself.
     var autoFetch: Bool { didSet { save(Key.autoFetch, autoFetch) } }
+    /// In which repositories the user is asked before git is run. Those that have settings of their own that could run
+    /// commands, unless the user chose otherwise.
+    var askBeforeGit: GitPermissions.Policy {
+        didSet {
+            save(Key.askBeforeGit, askBeforeGit.rawValue)
+            if askBeforeGit != oldValue { onAskBeforeGitChanged?() }
+        }
+    }
+    /// Called when that changed, in the app or in the settings file (`Windows` sees to it)
+    @ObservationIgnored var onAskBeforeGitChanged: (() -> Void)?
     /// Whether the projects that are not in front go on following the disk and git. Off unless the user chose
     /// otherwise: they catch up when they are shown again.
     var backgroundProjects: Bool {
@@ -178,10 +190,11 @@ final class AppSettings {
         lineWrap = (values[Key.lineWrap] as? String).flatMap(LineWrap.init(rawValue:)) ?? .text
         lineBlame = Self.flag(values[Key.lineBlame], default: true)
         autoFetch = Self.flag(values[Key.autoFetch], default: false)
+        askBeforeGit = (values[Key.askBeforeGit] as? String).flatMap(GitPermissions.Policy.init(rawValue:)) ?? .unusual
         backgroundProjects = Self.flag(values[Key.backgroundProjects], default: false)
         editorFontSize = Self.clamp(values[Key.editorFontSize] as? Double ?? Self.defaultFontSize)
-        // A language chosen before the app pinned it is pinned now
-        if chosen != nil { pinSystemLanguage() }
+        // A language chosen before the app pinned it is pinned now, and one that is chosen no more is let go
+        if !fileUnreadable { pinSystemLanguage(chosen) }
     }
 
     /// Takes in what the settings file says now (it was changed from outside the app, or by the app itself).
@@ -199,8 +212,9 @@ final class AppSettings {
             isReading = true
             defer { isReading = false }
             // Only what differs is set: setting a value tells every view that shows it
-            let language = (values[Key.language] as? String).flatMap(AppLanguage.init(rawValue:)) ?? fallbackLanguage
-            if language != self.language { self.language = language }
+            let chosen = (values[Key.language] as? String).flatMap(AppLanguage.init(rawValue:))
+            if (chosen ?? fallbackLanguage) != self.language { self.language = chosen ?? fallbackLanguage }
+            pinSystemLanguage(chosen)
             let appearance = (values[Key.appearance] as? String).flatMap(AppAppearance.init(rawValue:)) ?? .system
             if appearance != self.appearance { self.appearance = appearance }
             let scripts = (values[Key.previewScripts] as? String).flatMap(PreviewScripts.init(rawValue:)) ?? .ask
@@ -217,6 +231,8 @@ final class AppSettings {
             if blame != lineBlame { lineBlame = blame }
             let fetch = Self.flag(values[Key.autoFetch], default: false)
             if fetch != autoFetch { autoFetch = fetch }
+            let asking = (values[Key.askBeforeGit] as? String).flatMap(GitPermissions.Policy.init(rawValue:)) ?? .unusual
+            if asking != askBeforeGit { askBeforeGit = asking }
             let background = Self.flag(values[Key.backgroundProjects], default: false)
             if background != backgroundProjects { backgroundProjects = background }
             let size = Self.clamp(values[Key.editorFontSize] as? Double ?? Self.defaultFontSize)
@@ -250,9 +266,31 @@ final class AppSettings {
 
     /// Makes the strings that come from the system (the Window and Help menus, the standard menu items,
     /// dialogs) use the app's language: `AppleLanguages` in the app's own settings overrides the system's
-    /// list. The system reads it when the app starts, so those strings change on the next launch.
-    private func pinSystemLanguage() {
-        defaults.set([language.rawValue], forKey: "AppleLanguages")
+    /// list. The system reads it when the app starts, so those strings change on the next launch. With no language
+    /// chosen any more (nil) they follow the system again. Only what the app wrote itself is taken away: the user can
+    /// choose a language for the app in the system's settings, which is kept in the same place.
+    private func pinSystemLanguage(_ language: AppLanguage?) {
+        if let language {
+            defaults.set([language.rawValue], forKey: Self.systemLanguagesKey)
+            defaults.set(language.rawValue, forKey: Self.pinnedLanguageKey)
+        } else if let pinned = defaults.string(forKey: Self.pinnedLanguageKey) {
+            if defaults.stringArray(forKey: Self.systemLanguagesKey) == [pinned] {
+                defaults.removeObject(forKey: Self.systemLanguagesKey)
+            }
+            defaults.removeObject(forKey: Self.pinnedLanguageKey)
+        }
+    }
+
+    private static let systemLanguagesKey = "AppleLanguages"
+    /// The language the app has pinned, to tell that from one that was chosen in the system's settings
+    private static let pinnedLanguageKey = "pinnedLanguage"
+
+    /// The languages the user prefers, without the one that the app has pinned for itself
+    static func preferredLanguages(defaults: UserDefaults) -> [String] {
+        guard let pinned = defaults.string(forKey: pinnedLanguageKey), defaults.stringArray(forKey: systemLanguagesKey) == [pinned],
+              let system = defaults.persistentDomain(forName: UserDefaults.globalDomain)?[systemLanguagesKey] as? [String]
+        else { return Locale.preferredLanguages }
+        return system
     }
 }
 
@@ -290,6 +328,7 @@ enum SettingsMigration {
             AppSettings.Key.lineWrap: settings.lineWrap.rawValue,
             AppSettings.Key.lineBlame: settings.lineBlame,
             AppSettings.Key.autoFetch: settings.autoFetch,
+            AppSettings.Key.askBeforeGit: settings.askBeforeGit.rawValue,
             AppSettings.Key.backgroundProjects: settings.backgroundProjects,
             KeyBindingStore.settingsKey: KeyBindingStore.fileValue(of: KeyBindingStore(defaults: defaults).overrides),
         ]

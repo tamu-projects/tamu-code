@@ -1,4 +1,5 @@
 import Foundation
+import WebKit
 import Testing
 
 /// Looks again and again until `condition` holds, and says whether it came to.
@@ -60,4 +61,15 @@ final class Gate<Value: Sendable> {
 
 extension Gate where Value == Void {
     func release(_ index: Int) { release(index, ()) }
+}
+
+/// Ends the process that a page runs in, as the system can
+@MainActor
+func killProcess(of page: WKWebView) throws {
+    // Not public. Asked for a key that is not there, it would take the whole run down.
+    let key = "_webProcessIdentifier"
+    try #require(page.responds(to: NSSelectorFromString(key)))
+    let process = try #require(page.value(forKey: key) as? pid_t)
+    try #require(process > 0)
+    kill(process, SIGKILL)
 }

@@ -17,6 +17,8 @@ final class GitGraphModel {
     struct Snapshot: Sendable {
         var gitAvailable = true
         var isRepository = false
+        /// The user has to allow git here first (`GitPermissions`). Nothing else was read then.
+        var question: GitPermissions.Question?
         /// The commit graph; nil when it was not read because nobody is looking at it
         var entries: [Entry]? = []
         var currentBranch: String?
@@ -38,7 +40,12 @@ final class GitGraphModel {
         static func read(_ root: URL, graph: Bool = true) -> Snapshot {
             var snapshot = Snapshot()
             snapshot.gitAvailable = GitClient.isAvailable
-            guard snapshot.gitAvailable, GitClient.isRepository(root) else { return snapshot }
+            guard snapshot.gitAvailable else { return snapshot }
+            if case .asks(let question) = GitPermissions.shared.answer(for: root) {
+                snapshot.question = question
+                return snapshot
+            }
+            guard GitClient.isRepository(root) else { return snapshot }
             snapshot.isRepository = true
             snapshot.entries = nil
             if graph {
@@ -76,6 +83,8 @@ final class GitGraphModel {
     /// The files the selected commit changed; nil until they have been read
     private(set) var selectedFiles: [ChangedFile]?
     private(set) var isRepository = false
+    /// What the user has to allow before git is run in the folder; nil when there is nothing to ask
+    private(set) var question: GitPermissions.Question?
     private(set) var currentBranch: String?
     /// Whether git was found. True until the first look has finished, so that the "install git" notice does
     /// not flash at launch.
@@ -209,6 +218,7 @@ final class GitGraphModel {
     private func apply(_ snapshot: Snapshot, changes applyChanges: Bool = true) {
         gitAvailable = snapshot.gitAvailable
         isRepository = snapshot.isRepository
+        question = snapshot.question
         if let read = snapshot.entries {
             entries = read
             graphWasRead = true

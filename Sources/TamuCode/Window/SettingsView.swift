@@ -84,6 +84,12 @@ private struct GeneralSettings: View {
             }
             Section(L10n.string(.mermaid, language)) { mermaid(language) }
             Section(L10n.string(.gitSettings, language)) {
+                Picker(L10n.string(.askBeforeGit, language), selection: $settings.askBeforeGit) {
+                    ForEach(GitPermissions.Policy.allCases, id: \.self) { Text(L10n.string(title($0), language)).tag($0) }
+                }
+                Text(L10n.string(.askBeforeGitHint, language))
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(.secondary)
                 Toggle(L10n.string(.lineBlame, language), isOn: $settings.lineBlame)
                 Toggle(L10n.string(.autoFetch, language), isOn: $settings.autoFetch)
                 Text(L10n.string(.autoFetchHint, language))
@@ -140,6 +146,14 @@ private struct GeneralSettings: View {
         case .text: .lineWrapText
         case .always: .lineWrapAlways
         case .never: .lineWrapNever
+        }
+    }
+
+    private func title(_ policy: GitPermissions.Policy) -> L10nKey {
+        switch policy {
+        case .unusual: .askBeforeGitUnusual
+        case .always: .askBeforeGitAlways
+        case .never: .askBeforeGitNever
         }
     }
 

@@ -46,6 +46,7 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 - カーソルのある行の右に、その行を最後に変更した人、時期、コミットの件名。
 - （オンにすれば）数分ごとのリモートからの fetch。
 - リポジトリを書き換えるのは、ブランチの切り替えと fetch の 2 つだけ。コミット、push、stash、変更の破棄はしない。
+- リポジトリの設定には、git に実行させるコマンドを書ける。ほかの人から `.git` ごと受け取ったフォルダでは、開いただけでそれが動きうる。そこで、ふだんの設定以外の設定か、フックか、`.git` の中のリンクがあるリポジトリでは、変更の一覧のパネルで許可するまで Git を動かさない。許可しなくても、ファイルの閲覧と編集はできる。[設定](#設定ファイル)で、どのリポジトリでも確認するか、確認しないかに変えられる。
 
 ### 設定と、システムとの連携
 
@@ -76,7 +77,7 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 
 HTML と Markdown のプレビューは、既定では静的表示。スクリプトを実行せず、ネットワークから何も取得せず、開いているフォルダの中のファイルだけを読む（フォルダを開かずに開いたファイルでは、そのファイルがあるフォルダの中）。スクリプトは、HTML のプレビューごとにボタンで許可できる。設定が 2 つあり、スクリプトを常に許可・常に許可しないにすることと、外部通信を許可することができる。
 
-分かっている制限：スクリプトを許可して外部通信を止めている状態でも、スクリプトがリンクをクリックすると、WebKit がスクリプトの選んだホストへ接続を始める。その接続で要求は送られない。
+分かっている制限：スクリプトを許可して外部通信を止めている状態でも、スクリプトがリンクをクリックすると、WebKit がスクリプトの選んだホストへ接続を始める。その接続で要求は送られないが、ホストの名前に短い内容を載せることはできる。WebRTC と WebTransport は、外部通信を許可していても、どのプレビューでも使えない。
 
 ### Mermaid の図
 
@@ -94,7 +95,7 @@ Mermaid は、プレビューとは別の、ネットワークへの要求を止
 | 起動（フォルダを開く） | 275 ms | 287 ms（未達） |
 | メモリ（フォルダを開いただけ） | 36 MB | 35.9 MB |
 | メモリ（エディタでファイルを表示） | 60 MB | 61.7 MB（未達） |
-| 実行ファイル | 3 MB | 2.8 MB |
+| 実行ファイル | 3 MB | 2.9 MB |
 
 ## 必要環境
 
@@ -115,17 +116,21 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 ```sh
 git clone https://github.com/tamu-projects/tamu-code.git
 cd tamu-code
-scripts/bundle.sh          # dist/TamuCode.app を作る（release）。Xcode は自分で探す
+scripts/bundle.sh
 open dist/TamuCode.app
 ```
+
+スクリプトは、アプリ（release）を `dist/` に作る。Xcode は自分で探す。
 
 開発する：
 
 ```sh
 swift build
-swift run TamuCode [フォルダ] [ファイル ...]   # 前回のプロジェクトを戻し、渡したものを表に出す
+swift run TamuCode
 swift test
 ```
+
+`swift run TamuCode . README.md` のように、フォルダとファイルを渡せる。前回のプロジェクトを戻し、渡したものを表に出す。
 
 ## 設定ファイル
 
@@ -143,7 +148,8 @@ swift test
 | `indentGuides` | `true`、`false`（エディタの、インデントの段ごとの薄いガイド線） | `true` |
 | `lineWrap` | `"text"`（Markdown と、言語の分からないファイルで、長い行を折り返す。CSV は折り返さない）、`"always"`、`"never"` | `"text"` |
 | `lineBlame` | `true`、`false`（カーソルのある行の後ろに、その行を最後に変更した人、時期、コミットの件名を出す） | `true` |
-| `autoFetch` | `true`、`false`（開いているリポジトリで 3 分ごとにリモートから fetch する。リモートのブランチを最新にするだけで、git の prune の設定にかかわらず何も消さず、パスワードは尋ねない。リモートの設定が、リポジトリ自身のブランチやタグへ取り込む形のときは実行しない） | `false` |
+| `autoFetch` | `true`、`false`（開いているリポジトリで 3 分ごとにリモートから fetch する。リモートのブランチを最新にし、それに付いた新しいタグを加えるだけで、git の prune の設定にかかわらず何も消さず、パスワードは尋ねない。リモートの設定が、リポジトリ自身のブランチやタグへ取り込む形のときは実行しない） | `false` |
+| `askBeforeGit` | `"unusual"`（コマンドを実行したり外のファイルを書き換えたりしうる設定・フック・リンクを持つリポジトリでは、許可するまで Git を動かさない）、`"always"`（どのリポジトリでも、許可するまで動かさない）、`"never"`（どこでも、リポジトリの設定のとおりに動かす。信頼できるフォルダだけを開くこと） | `"unusual"` |
 | `backgroundProjects` | `true`、`false`（表に出ていないプロジェクトも、ディスクと Git の変更に追従し、プロジェクトのタブに変更ファイルの数を出す。`false` なら、戻ったときにまとめて最新にする） | `false` |
 | `previewScripts` | `"ask"`（プレビューごとに許可するまで実行しない）、`"always"`、`"never"` | `"ask"` |
 | `previewAllowsNetwork` | `true`、`false` | `false` |
@@ -160,7 +166,11 @@ swift test
 - `Sources/TamuCode`：アプリ本体（SwiftUI と AppKit）。
 - `Tests/TamuCodeTests`：Swift Testing で書いた単体テスト。
 - `docs/`：設計メモ（日本語）。`hardening-scope.md` は、守っている安全上の規則と、見送った規則の一覧。`measurements.md` は、起動・メモリ・検索の計測値。
-- `CLAUDE.md` と `.claude/rules/`：コーディング用のエージェントへの指示（日本語）。
+- `CLAUDE.md` と `.claude/rules/`：コーディング用のエージェントへの指示（日本語）。`.refactor-sweep/` は、作者がコードの整理に使う道具の設定。
+
+## セキュリティ
+
+セキュリティの問題を、公開せずに報告する方法は [SECURITY.md](SECURITY.md) にある。
 
 ## ライセンス
 
@@ -169,5 +179,5 @@ swift test
 ## クレジット
 
 - git のファイル（`.gitignore` など）に付く Git のロゴは、Jason Long による [Git Logo](https://git-scm.com/community/logos) を描き直したもの。[Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) で提供されている。
-- そのほかの内蔵のアイコンは、システムの記号（SF Symbols）、文字、アプリが描く図形である。企業のロゴは含まない。コーディング用のアシスタント向けのファイル（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` など）には、汎用の記号を付ける。本物のロゴは、利用者が自分のアイコンとして持ち込んだときだけ表示される。
+- そのほかの内蔵のアイコンは、システムの記号（SF Symbols）、文字、アプリが描く図形である。Swift のファイルには、システムにある Swift の記号を付ける。企業のロゴの画像は同梱しない。コーディング用のアシスタント向けのファイル（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` など）には、汎用の記号を付ける。ほかのロゴは、利用者が自分のアイコンとして持ち込んだときだけ表示される。
 - Tamu Code は、Git プロジェクトと関係がない。

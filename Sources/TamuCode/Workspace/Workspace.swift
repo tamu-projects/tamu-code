@@ -738,7 +738,7 @@ final class Workspace: PaletteHost {
             report(error, name: item.lastPathComponent)
             return false
         }
-        forget(openTabs(at: path))
+        forgetTabs(at: path)
         entriesChanged(in: folder)
         return true
     }
@@ -764,11 +764,11 @@ final class Workspace: PaletteHost {
         tabs.filter { $0.url.path == path || FilePath.isBelow($0.url.path, path) }
     }
 
-    /// Closes tabs whose files are gone from their paths, without leaving them to "reopen closed tab"
-    private func forget(_ gone: [Tab]) {
-        let paths = Set(gone.map(\.url.path))
-        remove(gone)
-        closedStack.removeAll { paths.contains($0.path) }
+    /// Closes the tabs of the file that is gone from the path, or of those that were below it, without leaving them to
+    /// "reopen closed tab". Nor does it bring back one that was closed before: another file can be at that path later.
+    private func forgetTabs(at path: String) {
+        remove(openTabs(at: path))
+        closedStack.removeAll { $0.path == path || FilePath.isBelow($0.path, path) }
     }
 
     /// Opens the tabs of renamed files again at their new paths, each where it was in the row
@@ -777,9 +777,9 @@ final class Workspace: PaletteHost {
             guard let index = tabs.firstIndex(where: { $0 === tab }) else { return nil }
             return (index, new + String(tab.url.path.dropFirst(old.count)), tab === activeTab)
         }.sorted { $0.index < $1.index }
-        guard !places.isEmpty else { return }
         let diffShown = showsDiff
-        forget(moved)
+        forgetTabs(at: old)
+        guard !places.isEmpty else { return }
         for place in places {
             let tab = openTab(URL(fileURLWithPath: place.path))
             if let from = tabs.firstIndex(where: { $0 === tab }) {
@@ -1231,6 +1231,22 @@ final class Workspace: PaletteHost {
             self.palette.invalidateIndex()
             self.indexChanged(delay: .zero)
         }
+    }
+
+    /// The user has read what this repository could do, and lets git run in it
+    func allowGit(_ question: GitPermissions.Question) {
+        environment.allowGit(question)
+        if let host { host.gitPermissionsChanged() } else { gitPermissionsChanged() }
+    }
+
+    /// git may be run where it was not, or the other way round: everything that depends on it is read again. A
+    /// project behind does this when it is shown again (`catchUp`).
+    func gitPermissionsChanged() {
+        guard isFollowing else { return }
+        git.refresh()
+        palette.invalidateIndex()
+        searchAgainIfShown()
+        indexChanged(delay: .zero)
     }
 
     /// The version of the files in the git index may be another one. git is asked for the active tab's file

@@ -81,9 +81,10 @@ import TamuCore
         let environment = GitClient.environment(from: inherited, adding: ["GIT_TERMINAL_PROMPT": "0"])
         #expect(environment.keys.sorted() == ["GIT_NO_LAZY_FETCH", "GIT_SSH_COMMAND", "GIT_TERMINAL_PROMPT", "HOME", "PATH"])
         #expect(environment["GIT_NO_LAZY_FETCH"] == "1")
-        // What a caller says itself stands
+        // What a caller says itself stands. "0" is git's own way, which is to have no such variable: given one, a git
+        // that serves a repository on this disk would fetch as well.
         let asked = GitClient.environment(from: inherited, adding: ["GIT_NO_LAZY_FETCH": "0", "GIT_DIR": "/meant/.git"])
-        #expect(asked["GIT_NO_LAZY_FETCH"] == "0")
+        #expect(asked["GIT_NO_LAZY_FETCH"] == nil)
         #expect(asked["GIT_DIR"] == "/meant/.git")
     }
 

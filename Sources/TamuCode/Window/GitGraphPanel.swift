@@ -78,6 +78,8 @@ private struct GitPanel<Rows: View>: View {
     let title: String
     @ViewBuilder let rows: (URL) -> Rows
     @Environment(\.theme) private var theme
+    /// No more settings of a repository than this are named
+    private static var reasonLimit: Int { 6 }
 
     var body: some View {
         let language = workspace.language
@@ -87,6 +89,8 @@ private struct GitPanel<Rows: View>: View {
             if let root = workspace.rootURL {
                 if !git.gitAvailable {
                     gitMissing(language)
+                } else if let question = git.question {
+                    askForGit(question, language)
                 } else if !git.isRepository {
                     // Until the first look has finished, nobody knows whether it is one
                     notice(L10n.string(git.graphWasRead ? .notARepository : .loading, language))
@@ -130,6 +134,37 @@ private struct GitPanel<Rows: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("xcode-select --install").font(Theme.Fonts.code).textSelection(.enabled)
             Button(L10n.string(.checkAgain, language)) { workspace.perform(.refreshGit) }
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// git was not run here, because the repository has something of its own that it could run. The names were written
+    /// by whoever made the repository: they are shown as they are, each cut to one line.
+    private func askForGit(_ question: GitPermissions.Question, _ language: AppLanguage) -> some View {
+        VStack(spacing: 10) {
+            Text(L10n.string(.gitAskTitle, language)).font(Theme.Fonts.body.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text(L10n.string(question.reasons.isEmpty ? .gitAskAlways : .gitAskUnusual, language))
+                .foregroundStyle(theme.textMuted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if !question.reasons.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(question.reasons.prefix(Self.reasonLimit), id: \.self) { reason in
+                        Text(verbatim: reason).lineLimit(1).truncationMode(.middle).help(Text(verbatim: reason))
+                    }
+                    if question.reasons.count > Self.reasonLimit {
+                        Text(verbatim: "+\(question.reasons.count - Self.reasonLimit)")
+                    }
+                }
+                .font(Theme.Fonts.code)
+            }
+            Text(L10n.string(.gitAskAdvice, language))
+                .foregroundStyle(theme.textMuted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(L10n.string(.allowGit, language)) { workspace.allowGit(question) }
         }
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -225,7 +260,8 @@ private struct CommitMenu: View {
         if !targets.isEmpty {
             Divider()
             ForEach(targets) { branch in
-                Button(String(format: L10n.string(.switchToBranch, language), branch.localName)) {
+                // With its remote: two of them can have a branch of that name here
+                Button(String(format: L10n.string(.switchToBranch, language), branch.name)) {
                     workspace.switchBranch(branch, drawnFor: root)
                 }
             }

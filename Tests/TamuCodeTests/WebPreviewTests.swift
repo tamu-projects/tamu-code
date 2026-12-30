@@ -372,31 +372,119 @@ import WebKit
         try await show(5000, at: 1000)
     }
 
-    /// The end of a load can be reported when the next one has been asked for already. The page that comes is
-    /// brought to its place all the same. WebKit is not that late every time, so several previews try it at once.
-    @Test(arguments: 1...12) func aPageKeepsItsPlaceWhenTheOneBeforeItEndsLate(_ preview: Int) async throws {
+    /// Stands between the web view and the viewer, and has something happen when the next page has been asked for and is
+    /// not there yet
+    @MainActor private final class Between: NSObject, WKNavigationDelegate {
+        private let viewer: WebViewer
+        var atNextLoad: ((WKWebView) -> Void)?
+
+        init(_ viewer: WebViewer) { self.viewer = viewer }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+            let happens = atNextLoad
+            atNextLoad = nil
+            happens?(webView)
+            viewer.webView(webView, decidePolicyFor: action, preferences: preferences, decisionHandler: decisionHandler)
+        }
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { viewer.webView(webView, didCommit: navigation) }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { viewer.webView(webView, didFinish: navigation) }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { viewer.webViewWebContentProcessDidTerminate(webView) }
+    }
+
+    /// WebKit can report the end of a load when the next one has been asked for already. It says nothing about the page
+    /// that comes, which is brought to its place all the same.
+    @Test func aPageKeepsItsPlaceWhenTheOneBeforeItEndsLate() async throws {
         let dir = try TempDir(), outside = try TempDir()
         let viewer = try viewer(dir, outside)
         defer { viewer.close() }
-        try dir.file("site/late.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
-        func show(_ name: String, _ height: Int) {
-            let text = "<p style=\"margin: 0; height: \(height)px\">\(name)</p><img src=\"late.svg\">"
-            viewer.show(.page(html: "<!doctype html><body style=\"margin: 0\">\(text)</body>"), language: .en)
+        let between = Between(viewer)
+        try #require(viewer.view as? WKWebView).navigationDelegate = between
+        func show(_ name: String) {
+            viewer.show(.page(html: "<!doctype html><body><p style=\"height: 5000px\">\(name)</p></body>"), language: .en)
         }
         let probe = "[document.readyState, document.body.textContent, Math.round(window.scrollY)].join('|')"
-        show("long", 5000)
-        try await wait(viewer, asking: probe, for: "complete|long|0")
+        show("first")
+        try await wait(viewer, asking: probe, for: "complete|first|0")
         try await waitUntilInPlace(viewer)
         _ = await viewer.evaluate("window.scrollTo(0, 2500); ''")
-        show("short", 100)
-        // The page is there and its picture is not: its end is still to come
-        #expect(try await poll(every: .milliseconds(1), looks: 5000) {
-            await viewer.evaluate("document.body.textContent") == "short"
-        })
-        // Unless it has come meanwhile: then the short page has a place of its own
-        let isLate = !viewer.isInPlace
-        show("next", 5000)
-        try await wait(viewer, asking: probe, for: "complete|next|\(isLate ? 2500 : 0)")
+        between.atNextLoad = { [viewer] in viewer.webView($0, didFinish: nil) }
+        show("second")
+        try await wait(viewer, asking: probe, for: "complete|second|2500")
+        #expect(between.atNextLoad == nil)
+        try await waitUntilInPlace(viewer)
+        // Nor is the place forgotten afterwards
+        show("third")
+        try await wait(viewer, asking: probe, for: "complete|third|2500")
+    }
+
+    /// The process behind a page can go away for reasons of its own, also before the page is there
+    @Test(arguments: [false, true]) func aPageWhoseProcessIsGoneComesBackToItsPlace(whileItIsLoaded: Bool) async throws {
+        let dir = try TempDir(), outside = try TempDir()
+        let viewer = try viewer(dir, outside)
+        defer { viewer.close() }
+        let page = try #require(viewer.view as? WKWebView), between = Between(viewer)
+        page.navigationDelegate = between
+        func show(_ name: String) {
+            viewer.show(.page(html: "<!doctype html><body><p style=\"height: 5000px\">\(name)</p></body>"), language: .en)
+        }
+        let probe = "[document.readyState, document.body.textContent, Math.round(window.scrollY)].join('|')"
+        show("first")
+        try await wait(viewer, asking: probe, for: "complete|first|0")
+        try await waitUntilInPlace(viewer)
+        _ = await viewer.evaluate("window.scrollTo(0, 2500); ''")
+        if whileItIsLoaded { between.atNextLoad = { page in #expect(throws: Never.self) { try killProcess(of: page) } } }
+        show("second")
+        if !whileItIsLoaded {
+            try await wait(viewer, asking: probe, for: "complete|second|2500")
+            try await waitUntilInPlace(viewer)
+            try killProcess(of: page)
+        }
+        try await wait(viewer, asking: probe, for: "complete|second|2500")
+        try await waitUntilInPlace(viewer)
+        show("third")
+        try await wait(viewer, asking: probe, for: "complete|third|2500")
+    }
+
+    /// A page that takes its process down with it is not loaded for ever
+    @Test func aPageIsBroughtBackOnceForEachText() async throws {
+        let dir = try TempDir(), outside = try TempDir()
+        let viewer = try viewer(dir, outside)
+        defer { viewer.close() }
+        let page = try #require(viewer.view as? WKWebView)
+        func show(_ name: String) { viewer.show(.page(html: "<!doctype html><body>\(name)</body>"), language: .en) }
+        show("first")
+        try await wait(viewer, asking: "document.body.textContent", for: "first")
+        try await waitUntilInPlace(viewer)
+        viewer.webViewWebContentProcessDidTerminate(page)
+        #expect(!viewer.isInPlace)
+        try await waitUntilInPlace(viewer)
+        viewer.webViewWebContentProcessDidTerminate(page)
+        #expect(viewer.isInPlace) // nothing is loaded
+        show("second")
+        try await wait(viewer, asking: "document.body.textContent", for: "second")
+        try await waitUntilInPlace(viewer)
+        viewer.webViewWebContentProcessDidTerminate(page)
+        #expect(!viewer.isInPlace)
+    }
+
+    /// The rules that keep a preview off the network are about addresses that are loaded. A peer connection and
+    /// WebTransport load none: a script could send what it has read to any host with them. A frame and a worker have a
+    /// copy of everything that is their own.
+    @Test func aScriptHasNoWayAroundTheRules() async throws {
+        let dir = try TempDir(), outside = try TempDir()
+        let viewer = try viewer(dir, outside)
+        defer { viewer.close() }
+        viewer.setPolicy(WebPreviewPolicy(scripts: true, network: false))
+        let script = """
+            const names = "[typeof RTCPeerConnection, typeof WebTransport, typeof fetch].join(' ')", said = document.getElementById('js');
+            const frame = document.createElement('iframe'); document.body.append(frame);
+            const worker = new Worker(URL.createObjectURL(new Blob(['postMessage(' + names + ')'])));
+            worker.onmessage = (answer) => { said.textContent = [eval(names), frame.contentWindow.eval(names), answer.data].join('|') };
+            """
+        viewer.show(.page(html: "<!doctype html><body><p id=\"js\">none</p><script>\(script)</script></body>"), language: .en)
+        let expected = Array(repeating: "undefined undefined function", count: 3).joined(separator: "|")
+        try await wait(viewer, asking: "document.getElementById('js').textContent", for: expected)
     }
 
     /// A preview that was closed runs nothing. Its page is gone, not only out of sight: a script that was

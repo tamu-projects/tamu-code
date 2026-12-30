@@ -35,6 +35,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case changes, noChanges, loading, diffEmpty, diffFailed, diffTruncated
     // When Git is unavailable
     case gitMissing, gitMissingDetail, checkAgain
+    case gitAskTitle, gitAskUnusual, gitAskAlways, gitAskAdvice, allowGit
     case theme, language, fontSize, indentGuides, zoomIn, zoomOut, resetZoom
     // Settings: which files wrap their long lines
     case lineWrap, lineWrapText, lineWrapAlways, lineWrapNever
@@ -57,6 +58,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case unsavedInProjectBeforeSwitchTitle
     case switchRepositoryTitle, switchRepositoryMessage, switchRepository, otherRepositoryAtSwitch
     case saveDuringSwitchTitle, saveDuringSwitchMessage, saveNow, saveAfterSwitch
+    case askBeforeGit, askBeforeGitUnusual, askBeforeGitAlways, askBeforeGitNever, askBeforeGitHint
     case blameUncommitted, gitSettings, lineBlame, autoFetch, autoFetchHint, changedFilesCount
     // Settings: the file they are kept in
     case settingsFileHint, settingsFileUnreadable
@@ -106,6 +108,15 @@ package enum L10n {
             .gitMissing: "Git isn’t installed",
             .gitMissingDetail: "The commit graph and change markers need Git. Install Apple’s Command Line Developer Tools, which include Git.",
             .checkAgain: "Check Again",
+            .gitAskTitle: "Git is off in this repository",
+            .gitAskUnusual: "It has settings, hooks or links of its own that could run commands on this Mac or change files outside it:",
+            .gitAskAlways: "The settings of a repository can run commands on this Mac.",
+            .gitAskAdvice: "Allow Git only if you trust where the folder came from. Files can be viewed and edited either way.",
+            .allowGit: "Allow Git",
+            .askBeforeGit: "Ask before using Git in a repository",
+            .askBeforeGitUnusual: "If its settings could run commands", .askBeforeGitAlways: "The first time",
+            .askBeforeGitNever: "Never",
+            .askBeforeGitHint: "A folder from somebody else can bring Git settings that run commands as soon as it is opened. With “Never”, they run without a question.",
             .theme: "Color Theme", .language: "Language", .fontSize: "Font Size",
             .indentGuides: "Show indentation guides",
             .lineWrap: "Wrap long lines", .lineWrapText: "In Markdown and plain text", .lineWrapAlways: "In every file",
@@ -146,7 +157,7 @@ package enum L10n {
             .unsavedBeforeSwitchTitle: "Save your changes before switching to “%@”.",
             .unsavedInProjectBeforeSwitchTitle: "Save your changes in the project “%2$@” before switching to “%1$@”.",
             .unsavedBeforeSwitchMessage: "Switching changes the files on disk, and git does not know of edits that are only in the editor. Nothing was switched.",
-            .branchSwitchFailed: "Could not switch to “%@”.",
+            .branchSwitchFailed: "Git reported an error while switching to “%@”.",
             .switchRepositoryTitle: "Switch all of “%1$@” to “%2$@”?",
             .switchRepositoryMessage: "The open folder is only a part of this repository. Files outside the folder change too.",
             .switchRepository: "Switch",
@@ -224,6 +235,15 @@ package enum L10n {
             .gitMissing: "Git がインストールされていません",
             .gitMissingDetail: "コミットグラフと変更マーカーには Git が必要です。Git を含む Apple のコマンドライン デベロッパツールをインストールしてください。",
             .checkAgain: "再確認",
+            .gitAskTitle: "このリポジトリでは Git を止めています",
+            .gitAskUnusual: "コマンドを実行したり、外のファイルを書き換えたりしうる設定・フック・リンクが、リポジトリの中にあります。",
+            .gitAskAlways: "リポジトリの設定は、この Mac でコマンドを実行できます。",
+            .gitAskAdvice: "フォルダーの入手元を信頼できるときだけ、許可してください。許可しなくても、ファイルの閲覧と編集はできます。",
+            .allowGit: "Git を許可",
+            .askBeforeGit: "リポジトリで Git を使う前の確認",
+            .askBeforeGitUnusual: "コマンドを実行しうる設定があるとき", .askBeforeGitAlways: "初めて開くとき",
+            .askBeforeGitNever: "確認しない",
+            .askBeforeGitHint: "ほかの人から受け取ったフォルダーには、開いただけでコマンドを実行する Git の設定が入っていることがあります。「確認しない」にすると、それも確認なしで実行されます。",
             .theme: "カラーテーマ", .language: "言語", .fontSize: "フォントサイズ",
             .indentGuides: "インデントのガイド線を表示する",
             .lineWrap: "長い行の折り返し", .lineWrapText: "Markdown とプレーンテキストだけ", .lineWrapAlways: "すべてのファイル",
@@ -264,7 +284,7 @@ package enum L10n {
             .unsavedBeforeSwitchTitle: "“%@” に切り替える前に、変更を保存してください。",
             .unsavedInProjectBeforeSwitchTitle: "“%1$@” に切り替える前に、プロジェクト “%2$@” の変更を保存してください。",
             .unsavedBeforeSwitchMessage: "切り替えるとディスク上のファイルが変わりますが、git はエディタの中だけにある編集を知りません。切り替えは行っていません。",
-            .branchSwitchFailed: "“%@” に切り替えられませんでした。",
+            .branchSwitchFailed: "“%@” への切り替えで、Git がエラーを返しました。",
             .switchRepositoryTitle: "“%1$@” 全体を “%2$@” に切り替えますか？",
             .switchRepositoryMessage: "開いているフォルダーは、このリポジトリの一部です。フォルダーの外にあるファイルも変わります。",
             .switchRepository: "切り替える",

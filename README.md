@@ -46,6 +46,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 - At the end of the line the cursor is on: who last changed it, when, and with what commit.
 - Fetching from the remote every few minutes, when turned on.
 - Switching branches and fetching are the only two things that change a repository. Tamu Code does not commit, push, stash or discard.
+- The settings of a repository can name commands that Git runs. A folder from somebody else, with its `.git` in it, would run them as soon as it is opened. So Git stays off in a repository that has more than the everyday settings, a hook, or a link in its `.git`, until you allow it in the panel of the changes. Files can be viewed and edited either way. [A setting](#settings-file) asks in every repository, or in none.
 
 ### Settings and the rest of the system
 
@@ -76,7 +77,7 @@ The file name's extension decides how a file is shown.
 
 HTML and Markdown previews are static by default: no script runs, nothing is fetched from the network, and only files in the opened folder are read (for a file opened without a folder: the folder it is in). Scripts can be allowed for one HTML preview with its button. Two settings can allow scripts always or never, and open the network.
 
-Known limit: with scripts allowed and the network closed, a script can still make WebKit open a connection to a host of its choosing by clicking a link. No request is sent on it.
+Known limit: with scripts allowed and the network closed, a script can still make WebKit open a connection to a host of its choosing by clicking a link. No request is sent on it, but the name of the host can carry a few words. WebRTC and WebTransport are off in every preview, also with the network open.
 
 ### Mermaid diagrams
 
@@ -94,7 +95,7 @@ Staying light comes before features. These are the goals, for one project with n
 | Launch with a folder | 275 ms | 287 ms (missed) |
 | Memory with a folder open | 36 MB | 35.9 MB |
 | Memory with a file shown in the editor | 60 MB | 61.7 MB (missed) |
-| Executable | 3 MB | 2.8 MB |
+| Executable | 3 MB | 2.9 MB |
 
 ## Requirements
 
@@ -115,17 +116,21 @@ To build the app:
 ```sh
 git clone https://github.com/tamu-projects/tamu-code.git
 cd tamu-code
-scripts/bundle.sh          # builds dist/TamuCode.app (release); finds Xcode by itself
+scripts/bundle.sh
 open dist/TamuCode.app
 ```
+
+The script builds a release of the app in `dist/` and finds Xcode by itself.
 
 To work on it:
 
 ```sh
 swift build
-swift run TamuCode [folder] [file ...]   # what is named comes to the front, next to the projects of the last session
+swift run TamuCode
 swift test
 ```
+
+`swift run TamuCode` can be given folders and files, as in `swift run TamuCode . README.md`: they come to the front, next to the projects of the last session.
 
 ## Settings file
 
@@ -143,7 +148,8 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 | `indentGuides` | `true`, `false` (the thin lines down the levels of indentation in the editor) | `true` |
 | `lineWrap` | `"text"` (long lines are wrapped in Markdown and in files of no known language, but not in CSV), `"always"`, `"never"` | `"text"` |
 | `lineBlame` | `true`, `false` (after the line the cursor is on: who last changed it, when, and the commit's summary) | `true` |
-| `autoFetch` | `true`, `false` (fetch from the remote of the open repository every 3 minutes: it brings the remote's branches up to date, deletes nothing whatever git is set to prune, and never asks for a password; it does not run when the remote is set up to fetch into the repository's own branches or tags) | `false` |
+| `autoFetch` | `true`, `false` (fetch from the remote of the open repository every 3 minutes: it brings the remote's branches up to date, and new tags with them, deletes nothing whatever git is set to prune, and never asks for a password; it does not run when the remote is set up to fetch into the repository's own branches or tags) | `false` |
+| `askBeforeGit` | `"unusual"` (Git stays off until you allow it in a repository that has settings, hooks or links of its own that could run commands or change files outside it), `"always"` (in every repository, until you allow it there), `"never"` (Git runs everywhere, with whatever a repository says: open only folders you trust) | `"unusual"` |
 | `backgroundProjects` | `true`, `false` (the projects that are not in front go on following the disk and Git, and the tabs of the projects carry the number of changed files; `false`: a project catches up when you come back to it) | `false` |
 | `previewScripts` | `"ask"` (off until allowed for one preview), `"always"`, `"never"` | `"ask"` |
 | `previewAllowsNetwork` | `true`, `false` | `false` |
@@ -160,7 +166,11 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 - `Sources/TamuCode`: the app (SwiftUI and AppKit).
 - `Tests/TamuCodeTests`: unit tests written with Swift Testing.
 - `docs/`: design notes in Japanese. `hardening-scope.md` lists the safety rules that are kept and those that were left out, and `measurements.md` holds the launch, memory and search timings.
-- `CLAUDE.md` and `.claude/rules/`: instructions for coding agents, in Japanese.
+- `CLAUDE.md` and `.claude/rules/`: instructions for coding agents, in Japanese. `.refactor-sweep/` holds the settings of a tool of the author's that cleans up the code.
+
+## Security
+
+[SECURITY.md](SECURITY.md) says how to report a security problem without making it public.
 
 ## License
 
@@ -169,5 +179,5 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 ## Credits
 
 - The Git logo that marks git's files (`.gitignore` and the like) is redrawn from the [Git Logo](https://git-scm.com/community/logos) by Jason Long, licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/).
-- The other built-in icons are symbols of the system (SF Symbols), letters, and shapes drawn by the app. No company's logo is among them: the files written for coding assistants (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the like) carry generic signs. Real logos show only when you bring them yourself as your own icons.
+- The other built-in icons are symbols of the system (SF Symbols), letters, and shapes drawn by the app. Swift files carry the system's own symbol for Swift. No image of a company's logo comes with the app: the files written for coding assistants (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the like) carry generic signs, and other logos show only when you bring them yourself as your own icons.
 - Tamu Code is not affiliated with the Git project.

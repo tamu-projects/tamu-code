@@ -130,6 +130,7 @@ final class RepositoryStub: @unchecked Sendable {
     private var directory: String?
     private var others: [String: String] = [:]
     private var ignoredPaths: Set<String> = []
+    private var asked: GitPermissions.Question?
     private var graphs: [Bool] = []
 
     var count: Int { lock.withLock { reads } }
@@ -137,6 +138,11 @@ final class RepositoryStub: @unchecked Sendable {
     var folders: [String] { lock.withLock { foldersRead } }
     /// For each read, whether the commit graph was asked for
     var graphsAsked: [Bool] { lock.withLock { graphs } }
+    /// What the user is said to have to allow first
+    var question: GitPermissions.Question? {
+        get { lock.withLock { asked } }
+        set { lock.withLock { asked = newValue } }
+    }
     /// What git is said to ignore
     var ignored: Set<String> {
         get { lock.withLock { ignoredPaths } }
@@ -158,6 +164,7 @@ final class RepositoryStub: @unchecked Sendable {
             foldersRead.append(folder.path)
             let directory = others[folder.path] ?? directory
             graphs.append(graph)
+            if let asked { return GitGraphModel.Snapshot(question: asked) }
             // The top folder of the repository is the folder above its git directory
             var snapshot = GitGraphModel.Snapshot(gitAvailable: true, isRepository: directory != nil, entries: graph ? [] : nil,
                                                   currentBranch: nil, gitDirectory: directory,
@@ -250,6 +257,9 @@ final class GitStub {
     /// The wait after which a switch counts as long: it ends when the test says so
     let patience = Gate<Void>()
     private(set) var fetches = 0
+    /// The repositories the user let git run in, and where they are to be asked
+    var allowed: [GitPermissions.Question] = []
+    var policies: [GitPermissions.Policy] = []
     var fetchSucceeds = true
     /// The waits between two looks whether to fetch. With `holdsTurns` each waits here until the test lets
     /// it go; otherwise they wait on the clock, far longer than a test runs.
@@ -350,6 +360,8 @@ final class WorkspaceHarness {
         environment.openInDefaultApp = { try apps.open($0) }
         environment.switchBranch = { _, branch, top in await git.switchBranch(branch, top) }
         environment.switchPause = { _ in await git.patience.wait() }
+        environment.allowGit = { git.allowed.append($0) }
+        environment.askBeforeGit = { git.policies.append($0) }
         environment.fetch = { _ in git.fetch() }
         environment.fetchPause = { await git.pause($0) }
         environment.watchesFiles = watching
@@ -3334,6 +3346,37 @@ final class WorkspaceHarness {
         #expect(h.prompts.askedToSwitch.count == asked)
     }
 
+    /// Nothing is known of a repository that the user has to allow first, and everything is read when they have
+    @Test func aRepositoryIsReadWhenTheUserHasAllowedGitInIt() async throws {
+        let repo = try TestRepo(isAllowed: false)
+        try repo.git("config", "core.fsmonitor", "false")
+        guard case .asks(let question) = GitPermissions.shared.answer(for: repo.url) else {
+            Issue.record("nothing was asked")
+            return
+        }
+        let h = try Harness(folder: false)
+        h.repository.question = question
+        h.repository.gitDirectory = h.dir.path(".git").path
+        h.workspace.openFolder(h.dir.url)
+        try await drain { h.workspace.git.question == question }
+        #expect(!h.workspace.git.isRepository && h.git.allowed.isEmpty)
+        try h.open("a.txt")
+        try await drain { h.index.asked == ["a.txt"] }
+
+        h.repository.question = nil
+        h.workspace.allowGit(question)
+        #expect(h.git.allowed == [question])
+        try await drain { h.workspace.git.isRepository && h.index.asked == ["a.txt", "a.txt"] }
+        #expect(h.workspace.git.question == nil)
+
+        // The rule is known before a folder is opened, and what it changes is looked at again
+        #expect(h.git.policies == [.unusual])
+        let reads = h.repository.count
+        h.workspace.settings.askBeforeGit = .always
+        #expect(h.git.policies == [.unusual, .always])
+        try await drain { h.repository.count == reads + 1 }
+    }
+
     /// The app goes out to the remote by itself only when the user turned that on
     @Test func nothingIsFetchedUntilTheUserTurnsItOn() async throws {
         let h = try Harness(folder: false)
@@ -4507,6 +4550,21 @@ final class WorkspaceHarness {
         try h.open("library/c.txt")
         #expect(h.workspace.rename(h.dir.path("lib"), to: "src", drawnFor: root) != nil)
         #expect(h.workspace.tabs.map(\.url.path).contains(h.dir.path("library/c.txt").path))
+    }
+
+    /// A tab that was closed before is not brought back at a path that the file has left: another file can be there
+    @Test func theOldPathsOfClosedTabsAreForgottenToo() throws {
+        let h = try Harness()
+        let root = h.dir.url
+        for name in ["src/a.txt", "src/deep/b.txt", "gone.txt", "srcs.txt"] { h.workspace.close(try h.open(name)) }
+        // One that fails changes nothing
+        #expect(h.workspace.rename(h.dir.path("src"), to: "gone.txt", drawnFor: root) == nil)
+        #expect(h.workspace.rename(h.dir.path("src"), to: "lib", drawnFor: root) != nil)
+        #expect(h.workspace.trash(h.dir.path("gone.txt"), drawnFor: root))
+        for name in ["src/a.txt", "src/deep/b.txt", "gone.txt"] { try h.dir.file(name, "another\n") }
+        for _ in 0..<4 { h.workspace.perform(.reopenClosedTab) }
+        #expect(h.names == ["srcs.txt"])
+        #expect(!h.workspace.isEnabled(.reopenClosedTab))
     }
 
     @Test func renamingAsksAboutUnsavedEditsAndCancelChangesNothing() throws {

@@ -105,7 +105,10 @@ package enum GitChanges {
     private static let base = ["--no-optional-locks", "-c", "diff.autoRefreshIndex=false", "--literal-pathspecs"]
     /// The output is parsed, so its form must not follow the user's settings: no colors, no external diff
     /// tool, no text conversion, a fixed context and fixed prefixes. Renames are not detected.
+    /// For a submodule it is asked which commit it is at, and nothing else: to look for changes in it git would run
+    /// in there, with the settings of that repository (`GitPermissions` has looked at this one only).
     private static let form = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "-U3",
+                               "--ignore-submodules=dirty", "--submodule=short",
                                "--inter-hunk-context=0", "--src-prefix=a/", "--dst-prefix=b/"]
 
     /// The top folder of the repository the folder is in (nil outside a work tree)
@@ -115,7 +118,8 @@ package enum GitChanges {
 
     /// The files of the work tree that differ from the last commit, untracked files included
     package static func workTree(top: URL, environment: [String: String] = [:]) throws -> [ChangedFile] {
-        let out = try GitClient.runData(base + ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+        let out = try GitClient.runData(base + ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames",
+                                                "--ignore-submodules=dirty"],
                                         in: top, environment: environment)
         return parseStatus(out)
     }

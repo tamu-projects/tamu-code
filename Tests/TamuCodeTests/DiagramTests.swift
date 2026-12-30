@@ -224,6 +224,15 @@ import WebKit
         #expect(drawer.isResting)
     }
 
+    /// Nor with what the rules do not see
+    @Test func mermaidHasNoWayAroundTheRules() async throws {
+        let dir = try TempDir()
+        let drawer = drawer(try blocker(dir))
+        #expect(await draw(drawer, "one", with: try dir.file("mermaid.js", Self.mermaid())) != nil)
+        let page = try #require(drawer.page?.webView)
+        #expect(try await page.evaluateJavaScript("[typeof RTCPeerConnection, typeof WebTransport].join(' ')") as? String == "undefined undefined")
+    }
+
     // MARK: - In the preview
 
     private func viewer(_ dir: TempDir, limit: Duration = .seconds(3600)) throws -> WebViewer {
@@ -332,15 +341,6 @@ import WebKit
         show(["slow", "endless"], in: viewer)
         try await wait(viewer, for: "text|40|1|0")
         #expect(viewer.isDrawing)
-    }
-
-    private func killProcess(of page: WKWebView) throws {
-        // Not public. Asked for a key that is not there, it would take the whole run down.
-        let key = "_webProcessIdentifier"
-        try #require(page.responds(to: NSSelectorFromString(key)))
-        let process = try #require(page.value(forKey: key) as? pid_t)
-        try #require(process > 0)
-        kill(process, SIGKILL)
     }
 
     /// The process that draws can go away for reasons of its own. The other diagrams are drawn all the same, and

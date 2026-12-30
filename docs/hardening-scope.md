@@ -211,6 +211,19 @@
 ### 持ち込む
 
 - `/usr/bin/git` は実行しない。
+- git を起動するのは、リポジトリが、ふだんの設定しか持たないか、利用者が許可したときだけ（`GitPermissions`。2026-12-30、公開前のレビューの指摘。確認の仕方は利用者の選択）。リポジトリの設定には、git に実行させるコマンドを書ける（`core.fsmonitor`、`filter.*`、`diff.*.textconv`、フックなど）。`.git` ごと受け取ったフォルダでは、開いただけでそれが動いた（`nothingThatARepositoryNamesIsRunUntilTheUserAllowsIt`）。
+  - 関門は、git を起動するただ 1 か所（`GitClient.process`）にある。素通りするのは、関門自身の 2 つの問い合わせ（場所を尋ねる `rev-parse` と、名前だけの `config --list`）で、どちらも設定が何であっても、何も起動しない（実測）。
+  - 危ない設定ではなく、害の無い設定の名前を並べる（`onlyWhatIsKnownIsHarmless`）。clone とふだんの操作で付く設定は、確認なしで動く（手元の 29 個のリポジトリでは、尋ねるものは無かった）（`anOrdinaryRepositoryIsNotAskedAbout`）。知らない設定は尋ねる。1 つずつ打ち消す方式は、名前を選べる `filter` と `diff`、サブモジュールの設定、通信の設定を塞ぎきれない。
+  - `.git` の中では動かさない（`gitIsNotRunInsideAGitDirectory`。2026-12-30、直した後の見直しで見つかった）。git は、`.git/modules` と `.git/worktrees` の下を、何を指定してもリポジトリとして扱う。そこへのリンクが作業ツリーにあると、関門は外側のリポジトリを見て許可し、git は中の設定で動いた。
+  - `.git` の中のリンクは尋ねる（`aLinkThatLeadsOutOfTheGitDirectoryIsAskedAbout`。同じ見直し）。git はリンクの先に書くので、切り替えの記録（ブランチの名前が入る）が、利用者のファイルに書き足された。`.git` 自体が別のリポジトリを指すときも尋ねる。切り替えると、そちらのブランチが変わる。サブモジュールと、2 つ目の作業ツリーの `.git` は、行き先がこのフォルダを知っていれば尋ねない。
+  - 参照の保管先（`extensions.refStorage`）は、ディスクのどこでも指せるので尋ねる。reftable のリポジトリも、値を見ないので 1 回尋ねる。
+  - リモートがディスク上の別のリポジトリのとき、そこで動く git に取得をさせない（`aRemoteOnTheDiskFetchesNothingOnItsOwn`。同じ見直し）。切り替えと fetch に `GIT_NO_LAZY_FETCH=0` を渡していたので、同梱されたリモートの設定のコマンドが動いた。変数を渡さなければ、手元の git だけが取りに行く。
+  - 許可は、git ディレクトリの場所と、それがどれか（inode と作成日時）に付ける。同じ場所に来た別のリポジトリには効かない（`whatIsAllowedIsKeptAndIsForThatRepositoryAlone`）。許可した後に設定が増えても、もう尋ねない。設定かフックが変わるか、近くに `.git` が出来たら、見直す（`whatChangesIsLookedAtAgain`）。リンクは、最初に見たときだけ調べる。設定を読めないリポジトリでは動かさない。その答えは覚えない（直しても、アプリを開き直すまで戻らなかった）。
+  - git ディレクトリの形をしたフォルダを、リポジトリとして扱わない（`safe.bareRepository=explicit`）。そういうフォルダは、clone したものの一部でありうる（`aFolderThatLooksLikeAGitDirectoryIsNoRepository`）。本物の bare リポジトリを開いても、Git の表示は出ない（以前から同じ）。
+  - サブモジュールは別のリポジトリなので、中を調べさせない。どのコミットにあるかだけを見る。切り替えも、利用者の全体設定にかかわらず、中へ進まない（`--quiet` も要る。変更の一覧を出すために、中で git を起動するため）。中の未コミットの変更は、変更の一覧に出ない（`gitDoesNotGoIntoASubmodule`）。
+  - 作業ツリーが `.git` のあるフォルダと違う場所を指していたら尋ねる（`aWorkTreeSomewhereElseIsAskedAbout`）。
+  - 確認の画面は Git の 2 つのパネルに出す。ダイアログにはしない（閲覧と編集は、許可が無くてもできるため）。設定の名前は、フォルダを作った人が書いたものなので、1 行に切って、そのまま出す。開いているフォルダとは別のリポジトリ（中に置かれた別のリポジトリなど）のファイルには、印も blame も黙って出さない。それを開けば尋ねる。
+  - 設定 `askBeforeGit` で、どのリポジトリでも尋ねるか、尋ねずに動かすかに変えられる（`theUserChoosesWhereToBeAsked`）。尋ねない設定では、リポジトリの設定のとおりに何でも動く。
 - git には、作業する場所を `-C` だけで伝える。アプリが git のコマンドの中（フック、エイリアス、`git rebase -x`）から起動されると、そのコマンドのリポジトリを指す環境変数（`GIT_DIR`、`GIT_WORK_TREE`、`GIT_INDEX_FILE` など）を引き継ぐ。そのままでは、すべての呼び出しが、ブランチの切り替えも含めて、開いているフォルダではなくそのリポジトリに向かう。引き継いだ環境から、場所を指す変数を外す（`GitClient.environment`。2026-12-13、レビューの指摘。`gitIsNotPointedElsewhereByWhatTheAppWasStartedWith`）。
 - 読むだけの呼び出しは、外へ通信しない。オブジェクトを省いて clone したリポジトリ（部分クローン）では、足りないオブジェクトが要るたびに、git が自分でリモートへ取りに行く（blame、古いコミットの差分）。設定で fetch を入れていなくても通信が起き、問い合わせの抑止も期限も掛からない。`GIT_NO_LAZY_FETCH=1` で止め、その呼び出しは失敗させる。取りに行ってよいのは、fetch と、ブランチの切り替え（利用者の操作で、取らないとファイルを書けない）だけ（同じレビュー。`aReadDoesNotFetchWhatAPartialCloneLeftOut`、`aFetchAndASwitchStillBringWhatAPartialCloneLeftOut`）。
 - git の標準出力と標準エラーは、届いたほうから読む。片方を読み切ってからもう片方を読むと、読まれないほうのパイプが埋まり、git が待ち続ける（切り替えの拒否は、上書きされるファイルをすべて標準エラーに並べる。同じレビュー。`aLotOfErrorOutputDoesNotHoldUpTheAnswer`）。
@@ -308,7 +321,7 @@
 - リンクは解決しない。操作は一覧に出たパスに対して行い、リンクの先は動かさない（`aLinkIsRenamedItselfNotWhatItPointsTo`、`aLinkIsChangedItselfAndTheFileItPointsToStays`）。
 - 開いているフォルダの外は変えない。項目のあるフォルダの実パスが、開いているフォルダかその下のときだけ操作する（フォルダの外へ出るリンクは、一覧には出るが、その先は変えない）。開いているフォルダ自体も変えない（`nothingOutsideTheOpenFolderIsChanged`）。未保存の確認を出した後に、もう一度確かめる。確認の間に、フォルダが外へ出るリンクに変わりうる（2026-12-13、レビューの指摘。`whatChangedWhileTheQuestionWasUpIsLookedAtAgain`）。
 - 古いパスを指すタブを残さない。保存は「保存先が消えていたら作り直す」ので、残したタブを保存すると古い名前のファイルが復活する。名前の変更とゴミ箱への移動は、対象のファイル（フォルダならその配下）のタブの未保存の編集を先に `resolveUnsaved` で確認し、キャンセルなら何もしない。名前の変更では、変更が成功してからタブを閉じ、新しいパスを既存の経路で同じ位置に開き直す。失敗したらタブはそのまま（`theTabsOfARenamedFileFollowItInTheirPlaces`、`theTabsOfFilesInARenamedFolderFollowIt`、`renamingAsksAboutUnsavedEditsAndCancelChangesNothing`、`aRenameThatFailsLeavesTheTabsOpen`、`throwingAwayAsksAboutUnsavedEditsAndCancelKeepsTheFile`）。
-- 動かしたファイルと捨てたファイルの古いパスは、「閉じたタブを開き直す」に残さない（開き直すと、無いファイルのタブができ、保存で作り直される）。
+- 動かしたファイルと捨てたファイルの古いパスは、「閉じたタブを開き直す」に残さない（開き直すと、無いファイルのタブができ、保存で作り直される）。前から閉じていたタブの分も同じ（2026-12-30、レビューの指摘。後でその場所に出来た別のファイルが開いた。`theOldPathsOfClosedTabsAreForgottenToo`）。
 - 行は項目と、メニューを作ったときのフォルダを渡す。フォルダが変わっていたら何もしない（`aMenuOfThePreviousFolderDoesNothing`）。入力中の名前は、フォルダを切り替えたら捨てる（`givingUpOrTypingNothingChangesNothing`）。
 - 名前の入力中に一覧が変わっても（ファイルの増減、フォルダの開閉、git の読み直し）、入力欄の行は作り直さない。作り直すと入力欄が入力先を失い、打ちかけの名前が確定して、ファイルの名前が変わる（2026-12-26、ツリーを AppKit にしたときに、守る処理を外して確かめた。`theFieldKeepsTheKeyboardWhileTheTreeChangesAroundIt`）。
 - クリックは、ボタンを押したときの行に効く。押したことで入力中の名前が確定し、離すまでに行がずれても、別の項目は開かない（`aClickMeansTheRowThatWasPressed`）。
@@ -344,7 +357,7 @@
 
 ## 設定ファイル（2026-12-12）
 
-設定（外観、言語、フォントサイズ、インデントのガイド線の表示、行の blame、自動の fetch、プレビューの 2 つ、Mermaid の場所、ショートカット）は、Application Support の `org.tamucode.TamuCode/settings.json` に JSON で保存する。アプリの外（手、スクリプト、コーディング用のエージェント）からも変えられるようにするため（利用者の要望）。ファイルの読み書きは `SettingsFile`（`TamuCore/Session`）の 1 か所。場所とキーは README の「設定ファイル」。
+設定（外観、言語、フォントサイズ、インデントのガイド線の表示、行の blame、自動の fetch、git を使う前の確認、プレビューの 2 つ、Mermaid の場所、ショートカット）は、Application Support の `org.tamucode.TamuCode/settings.json` に JSON で保存する。アプリの外（手、スクリプト、コーディング用のエージェント）からも変えられるようにするため（利用者の要望）。ファイルの読み書きは `SettingsFile`（`TamuCore/Session`）の 1 か所。場所とキーは README の「設定ファイル」。
 
 開いているフォルダの外にアプリがファイルを書く場所は、これと利用者のアイコンの保管庫（どちらも同じフォルダの中）、Caches の中の内蔵のアイコンのキャッシュの 3 つ。
 
@@ -354,15 +367,15 @@
 - 書くときは、渡されたキーだけを変え、ほかのキー（アプリが知らないものも）を残す。原子的に書く（`aWriteChangesTheKeysItIsGivenAndKeepsTheRest`）。
 - 読むだけでは書かない。ファイルから当てた値を、ファイルへ書き戻さない（`aChangeMadeToTheFileFromOutsideIsTakenInAndNotWrittenBack`）。
 - ショートカット（`keyBindings`）は 1 つのキーで、まとめて書く。1 つを変える直前に、ほかのショートカットをファイルの今の内容から取り直す。外から変えた直後で、まだ取り込んでいないショートカットを、前に読んだ内容で書き戻さない（2026-12-13、レビューの指摘。`aChangedShortcutIsAddedToTheShortcutsTheFileHasNow`）。
-- 1 つの設定の保存先は 1 つ。ファイルがあるとき、設定とショートカットは UserDefaults に書かない。UserDefaults に残るのは、システムの文字列の言語を決める `AppleLanguages` と、セッション（`withAFileTheSettingsAreKeptInItAndNowhereElse`）。
+- 1 つの設定の保存先は 1 つ。ファイルがあるとき、設定とショートカットは UserDefaults に書かない。UserDefaults に残るのは、システムの文字列の言語を決める `AppleLanguages`、それをアプリが書いたことを示す `pinnedLanguage`、セッション、git を許可したリポジトリ（`withAFileTheSettingsAreKeptInItAndNowhereElse`）。
 - UserDefaults にあった設定とショートカットは、ファイルへ移す。キーごとに移し、ファイルに既にあるキーはファイルの値を残す（アプリが初めてファイルを使う前に、誰かがファイルを作っていても、前の設定を失わない）。ファイルを書けたときにだけ、UserDefaults の古いキーを消す。読めないファイルがある間は移さず、UserDefaults に残す（`theSettingsOfTheUserDefaultsMoveIntoTheFileOnce`、`aFileMadeBeforeTheFirstLaunchStillTakesInTheOldSettings`、`aFileThatCannotBeWrittenLeavesTheUserDefaultsAsTheyAre`）。
 - 実行中の反映は、ファイルではなくフォルダを監視して行う。置き換えで保存されたファイルは別のファイルになるため（`theWatcherOfTheFolderTellsWhenTheFileIsReplaced`）。
 - テストと、画面を出さない描画は、利用者の設定ファイルに触れない。`AppSettings` と `KeyBindingStore` は、ファイルを渡さなければ UserDefaults（テストでは `ScratchDefaults`）に保存する。本物の場所を渡すのは `AppDelegate` だけで、`AppContext` の引数に既定値を置かない。
 
 ### 決めたこと
 
-- キーが無いか、値が知らないものなら、既定として扱う。フォントサイズの 8 未満と 40 超の数は、8 と 40 にする（`aValueThatIsNotASettingIsTheDefault`）。言語のキーが無ければ、システムの言語に従う。
-- プレビューの 2 つの設定（スクリプト、外部通信）も、このファイルから緩められる。利用者のホームに書ける者は、以前も UserDefaults を書けば同じことができたので、守りの線は変わらない。外部通信を開くのは、値が JSON の `true` そのもののときだけ（`onlyAPlainTrueOpensThePreviewsToTheNetwork`）。
+- キーが無いか、値が知らないものなら、既定として扱う。フォントサイズの 8 未満と 40 超の数は、8 と 40 にする（`aValueThatIsNotASettingIsTheDefault`）。言語のキーが無ければ、システムの言語に従う。キーが消えたら、アプリが書いた `AppleLanguages` も消す。システム設定でアプリごとに選んだ言語も同じ場所にあるので、アプリが書いたものだけを消す（2026-12-30、レビューの指摘。`aLanguageThatIsChosenNoMoreIsLetGo`）。
+- プレビューの 2 つの設定（スクリプト、外部通信）と、git を使う前の確認も、このファイルから緩められる。利用者のホームに書ける者は、以前も UserDefaults を書けば同じことができたので、守りの線は変わらない。外部通信を開くのは、値が JSON の `true` そのもののときだけ（`onlyAPlainTrueOpensThePreviewsToTheNetwork`）。
 - 同じキーがいくつかのコマンドに付いているときは、利用者が割り当てたものが、既定のものに優先する（新しい版が足した既定のキーに、利用者のものが負けないように。`aKeyTheUserGaveToACommandStaysWithIt`。2026-12-30、レビューの指摘。それまでは、コマンドの一覧で先のものが優先した）。利用者が割り当てたもの同士では、一覧で先のもの。
 - ショートカットは文字列で書く（`"cmd+shift+p"`）。コマンドでない名前、ショートカットとして使えない値は読み飛ばし、そのコマンドは既定のまま（`theShortcutsAreInTheFileAsText`、`aShortcutIsWrittenAndReadAsText`）。
 - 最初の起動で、既定の値を書いたファイルを作る（何が書けるかを、ファイルを見て分かるようにするため。`aFirstLaunchWritesTheDefaultsSoThatTheKeysCanBeSeen`）。
@@ -595,6 +608,8 @@ html と markdown のプレビュー（Web ビュー）
   - 選んだファイルはコピーせず、場所だけを設定に持つ（アプリが書く場所を増やさないため）。動かしたり消したりすると描けなくなり、設定の画面にその旨を出す。
 - WebKit が止めた要求には答えない（答えると例外で落ちる）。入力中は読み込みが次々にやり直されるので、ファイルを読み終えた時点で、要求がまだ生きているかを確かめる（試作で、60 回のやり直しのうち 53 件が該当した）。
 - 読み込みが終わった知らせは、アプリが次の読み込みを頼んだ後に届くことがある。最後に頼んだページが届くまで、その知らせは使わない（`aPageKeepsItsPlaceWhenTheOneBeforeItEndsLate`）。次のページのものと取り違えると、前のページでの位置を覚え、次のページを元の位置に戻さなかった（2026-12-30、全テストの中でまれに落ちるテストから見つけた）。
+- ページのプロセスが落ちたら、最後に読み込んだときの位置で読み込み直す（2026-12-30、レビューの指摘。次の編集まで空白のままだった。`aPageWhoseProcessIsGoneComesBackToItsPlace`）。プロセスを落とすページで繰り返さないように、本文か許可が変わるまでに 1 回だけ（`aPageIsBroughtBackOnceForEachText`）。
+- WebRTC と WebTransport は、外部通信の設定にかかわらず切る（2026-12-30。WebRTC はレビューの指摘、WebTransport はその確認で見つけた）。どちらも、住所を読み込まずに外へ送るので、通信を止める規則に掛からない（計測は `docs/measurements.md`）。切る手段は公開の API に無く、WebKit の機能の一覧（`WKPreferences` の `_features`）から名前で切る。名前が見つからない WebKit では、外部通信を止めたままスクリプトを動かさず、Mermaid の図も描かない（`aScriptHasNoWayAroundTheRules`、`mermaidHasNoWayAroundTheRules`）。
 - プレビューのデータは残さない（クッキーとキャッシュを持たないデータストアを使う）。関連ファイルの応答はキャッシュさせない（隣の css を編集したら、次の読み込みで反映される）。
 
 3D のビューア
@@ -605,7 +620,6 @@ html と markdown のプレビュー（Web ビュー）
 - カメラを動かすのは自前の操作だけで、SceneKit の組み込みのカメラ操作は切る（二重に動かさない）。カメラの計算は `OrbitCamera`（`TamuCore`）にあり、描画エンジンを知らない。2 本指のドラッグは画面タッチだけに限る（指の本数の指定は、マウスやトラックパッドのドラッグを区別しない）。
 - ビューは、変化があったときだけ描く（描画を続けない）。
 - モデルが参照する関連ファイル（材質、テクスチャ）は、SceneKit が自分で読む。Web プレビューと違い、アプリは読む範囲を決めていない（`DocumentLocation.mayRead` を通らない）。フォルダの外を指すテクスチャも読まれる。http の URL を指すテクスチャや参照は、試した範囲では取りに行かなかった（`docs/measurements.md`）。3D のビューには、読んだ内容を外へ出す仕組み（スクリプト、通信）がないので、範囲の制限は入れていない。
-  - 訂正: コミット `0b2589d` のメッセージに「3D のビューアがモデルの隣のテクスチャを読むときも同じ規則を使う」と書いたが、そうはなっていない（上のとおり）。
   - サンドボックスを足すときは、許可のないファイルは読めないので、テクスチャが欠けたまま表示される。
 
 分かっている穴（記録して残す。2026-12-10、利用者が「スクリプトだけ許可、通信は遮断のまま」を選択）

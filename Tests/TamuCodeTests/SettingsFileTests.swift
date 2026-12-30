@@ -84,7 +84,7 @@ import TamuCore
         #expect(stored["language"] as? String == "en")
         // In the user defaults only the language the system's own strings follow
         let domain = h.scratch.defaults.persistentDomain(forName: h.scratch.name) ?? [:]
-        #expect(Set(domain.keys) == ["AppleLanguages"])
+        #expect(Set(domain.keys) == ["AppleLanguages", "pinnedLanguage"])
 
         let again = h.settings(fallback: .ja)
         #expect(again.appearance == .dark)
@@ -275,6 +275,53 @@ import TamuCore
         #expect(changes == 2)
     }
 
+    /// Where the user is asked before git is run. A value that is not known does not open anything.
+    @Test func theSettingForGitIsKeptAndTakenInLikeTheOthers() throws {
+        let h = Harness()
+        let settings = h.settings()
+        var changes = 0
+        settings.onAskBeforeGitChanged = { changes += 1 }
+        #expect(settings.askBeforeGit == .unusual)
+        settings.askBeforeGit = .always
+        #expect(try h.stored()["askBeforeGit"] as? String == "always")
+        #expect(h.settings().askBeforeGit == .always)
+        try h.dir.file("settings.json", #"{"askBeforeGit": "never"}"#)
+        settings.reload()
+        #expect(settings.askBeforeGit == .never && changes == 2)
+        for value in ["\"no\"", "false", "0", "null"] {
+            settings.askBeforeGit = .never
+            try h.dir.file("settings.json", "{\"askBeforeGit\": \(value)}")
+            settings.reload()
+            #expect(settings.askBeforeGit == .unusual, "\(value)")
+        }
+    }
+
+    /// With no language chosen any more, the system's strings follow the system again, and so does the app. What the
+    /// user chose for the app in the system's settings is in the same place, and is not the app's to take away.
+    @Test func aLanguageThatIsChosenNoMoreIsLetGo() throws {
+        let h = Harness()
+        func pinned() -> [String]? { h.scratch.defaults.persistentDomain(forName: h.scratch.name)?["AppleLanguages"] as? [String] }
+        let settings = h.settings(fallback: .ja)
+        settings.language = .en
+        #expect(pinned() == ["en"])
+        try h.dir.file("settings.json", #"{"editorFontSize": 14}"#)
+        settings.reload()
+        #expect(settings.language == .ja && pinned() == nil)
+
+        // The same while the app was not running
+        settings.language = .en
+        #expect(AppSettings.preferredLanguages(defaults: h.scratch.defaults) != ["en"])
+        try h.dir.file("settings.json", "{}")
+        #expect(h.settings(fallback: .ja).language == .ja && pinned() == nil)
+
+        for chosen in [["fr-FR"], ["en"]] {
+            h.scratch.defaults.set(chosen, forKey: "AppleLanguages")
+            h.settings(fallback: .ja).reload()
+            #expect(pinned() == chosen)
+            #expect(AppSettings.preferredLanguages(defaults: h.scratch.defaults) == Locale.preferredLanguages)
+        }
+    }
+
     @Test func thePlaceOfMermaidIsKeptAndTakenInLikeTheOthers() throws {
         let h = Harness()
         let settings = h.settings()
@@ -453,7 +500,7 @@ import TamuCore
         #expect(keys.overrides == oldKeys.overrides)
         // In one place from now on
         let domain = h.scratch.defaults.persistentDomain(forName: h.scratch.name) ?? [:]
-        #expect(Set(domain.keys) == ["AppleLanguages"])
+        #expect(Set(domain.keys) == ["AppleLanguages", "pinnedLanguage"])
 
         // Nothing old is left: another launch changes nothing
         let before = try h.dir.read("settings.json")
@@ -489,7 +536,7 @@ import TamuCore
         // Only what was set before is brought over: the rest is not there and counts as the default
         #expect(Set(stored.keys) == ["appearance", "editorFontSize", "keyBindings", "language", "mine"])
         let domain = h.scratch.defaults.persistentDomain(forName: h.scratch.name) ?? [:]
-        #expect(Set(domain.keys) == ["AppleLanguages"])
+        #expect(Set(domain.keys) == ["AppleLanguages", "pinnedLanguage"])
 
         // A file that cannot be read: the old settings wait in the user defaults
         let other = Harness()
@@ -504,7 +551,7 @@ import TamuCore
         let h = Harness()
         SettingsMigration.run(from: h.scratch.defaults, to: h.file)
         let stored = try h.stored()
-        #expect(Set(stored.keys) == ["appearance", "autoFetch", "backgroundProjects", "editorFontSize", "indentGuides",
+        #expect(Set(stored.keys) == ["appearance", "askBeforeGit", "autoFetch", "backgroundProjects", "editorFontSize", "indentGuides",
                                      "keyBindings", "lineBlame", "lineWrap", "mermaidScript", "previewAllowsNetwork",
                                      "previewScripts"])
         #expect(stored["backgroundProjects"] as? Bool == false)

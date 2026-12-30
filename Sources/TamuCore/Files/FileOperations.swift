@@ -93,11 +93,14 @@ package enum FileOperations {
 
     /// Whether the two paths name one entry of one folder, spelled differently (the case of the letters,
     /// the form of an accented one). The same file under two names (hard links) is two entries: renaming
-    /// one to the other "succeeds" and does nothing, and must be refused as a name that is taken.
+    /// one to the other "succeeds" and does nothing, and must be refused as a name that is taken. On a file system
+    /// that tells the cases apart, two such names can be in one folder: so the folder is asked what is in it.
     private static func isOtherSpelling(_ a: String, of b: String) -> Bool {
-        let first = a as NSString, second = b as NSString
-        return first.deletingLastPathComponent == second.deletingLastPathComponent
-            && first.lastPathComponent.lowercased() == second.lastPathComponent.lowercased()
+        let first = a as NSString, second = b as NSString, folder = first.deletingLastPathComponent
+        guard folder == second.deletingLastPathComponent,
+              first.lastPathComponent.lowercased() == second.lastPathComponent.lowercased(),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return false }
+        return names.count { $0.lowercased() == first.lastPathComponent.lowercased() } == 1
     }
 
     private static func failure(_ code: Int32) -> Failure {

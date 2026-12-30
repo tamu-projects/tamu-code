@@ -365,6 +365,7 @@ final class Projects: WorkspaceHost, Identifiable {
     // MARK: - All projects of all windows
 
     func tellAll(_ news: SwitchNews) { windows?.tellAll(news) }
+    func gitPermissionsChanged() { windows?.gitPermissionsChanged() }
 
     func projectWithUnsavedEdits(in top: URL?, besides workspace: Workspace) -> String? {
         windows?.projectWithUnsavedEdits(in: top, besides: workspace)

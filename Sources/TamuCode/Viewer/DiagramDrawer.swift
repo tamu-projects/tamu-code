@@ -134,6 +134,7 @@ final class DiagramDrawer: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.add(rules)
+        guard configuration.preferences.closeWaysAroundTheRules() else { return nil }
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 900), configuration: configuration)
         webView.navigationDelegate = self
         page = (webView, file, version)

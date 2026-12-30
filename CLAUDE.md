@@ -44,6 +44,7 @@ scripts/make-icon.sh                     # design/TamuCode.icon → scripts/AppI
 - ファイルを開く経路を増やさない。文書は `DocumentLocation` からしか作れず、`DocumentLocation` は `FileAccess` しか作れない（後からサンドボックスの許可を足す場所）。例外は、設定で利用者が選んだものだけ：アイコンの画像とフォルダ（`IconStore` と `IconPackReader` が読む）、Mermaid のファイル（`DiagramDrawer` が読む）。
 - 文書の書き込みは `DocumentFile.save` → `FileReplacer.replace` の 1 経路だけ。ファイルツリーからの操作は `FileOperations` だけで行い、中身を書かず、既にあるものを置き換えない。
 - 開いているフォルダの外にアプリが書くのは 3 つだけ：利用者のアイコンの保管庫（`IconStore`。書くのも消すのも保管庫の中に限る）、設定ファイル（`SettingsFile`。読めないファイルは上書きしない）、内蔵のアイコンの画像のキャッシュ（`IconCache`。描き直せるものだけを置く）。
+- git は `GitClient` を通してだけ起動する。許可の要るリポジトリで動かさない関門（`GitPermissions`）がそこにある。
 - リポジトリを書き換える git の呼び出しは、ブランチの切り替えと fetch だけ（`GitBranches`）。`--force`、変更の破棄、stash は使わない。未保存の編集がある間は切り替えない。fetch は設定で入れたときだけ行い、パスワードなどを尋ねない。
 - レビューの指摘のうち、実装に入れるのは「データが消える・壊れる」ものだけ。それ以外は `docs/hardening-scope.md` に記録して見送る。
 - アプリを前面に出す確認は、裏に置くつもりの起動も含めて、利用者の作業中には行わない。

@@ -91,7 +91,9 @@ package enum GitBranches {
         guard !branch.name.hasPrefix("-") else { throw GitClient.Failure(message: "invalid branch name") }
         if let top, GitChanges.topLevel(of: dir).map(FilePath.canonical)?.path != top.path { throw OtherRepository() }
         let how = branch.isRemote ? "--track" : "--no-guess"
-        _ = try GitClient.run(["switch", "--no-overwrite-ignore", how, branch.name], in: dir,
+        // Quiet: to say what is changed, git would run in the submodules, with settings nobody has looked at. The user's
+        // own can have every switch go into them.
+        _ = try GitClient.run(["switch", "--quiet", "--no-recurse-submodules", "--no-overwrite-ignore", how, branch.name], in: dir,
                               environment: quiet.merging(environment) { _, given in given })
     }
 
@@ -120,7 +122,8 @@ package enum GitBranches {
             (try? GitClient.run(arguments, in: dir, environment: environment))?.trimmingCharacters(in: .newlines)
         }
         var remote = "origin"
-        if let branch = ask(["symbolic-ref", "--quiet", "--short", "HEAD"]), !branch.isEmpty,
+        // Not `--short`: with a tag of the same name that is "heads/main", which no setting is under
+        if let branch = ask(["symbolic-ref", "--quiet", "HEAD"]).map(GitClient.shortName(ofBranch:)), !branch.isEmpty,
            let followed = ask(["config", "--get", "branch.\(branch).remote"]), !followed.isEmpty, followed != "." {
             remote = followed
         }

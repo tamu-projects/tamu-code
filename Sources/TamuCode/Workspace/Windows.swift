@@ -70,6 +70,13 @@ final class Windows {
         settings.onBackgroundProjectsChanged = { [weak self] in
             for window in self?.all ?? [] { window.attachAll() }
         }
+        // Before any folder is opened, so that git is not run in one under another rule
+        environment.askBeforeGit(settings.askBeforeGit)
+        settings.onAskBeforeGitChanged = { [weak self] in
+            guard let self else { return }
+            self.environment.askBeforeGit(self.settings.askBeforeGit)
+            self.gitPermissionsChanged()
+        }
     }
 
     private func isOpen(_ window: Projects) -> Bool { list.contains { $0 === window } }
@@ -364,6 +371,10 @@ final class Windows {
 
     func appBecameActive() {
         for window in list { for workspace in window.workspaces { workspace.appBecameActive() } }
+    }
+
+    func gitPermissionsChanged() {
+        for workspace in all.flatMap(\.workspaces) { workspace.gitPermissionsChanged() }
     }
 
     func tellAll(_ news: SwitchNews) {

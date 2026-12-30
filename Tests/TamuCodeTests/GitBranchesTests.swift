@@ -221,6 +221,31 @@ import TamuCore
         #expect(throws: GitClient.Failure.self) { try GitBranches.fetch(in: alone.url, environment: environment) }
     }
 
+    /// A tag of the same name makes git's own short name another one ("heads/main"): no setting is under that, and the
+    /// fetch went to `origin` whatever the branch follows
+    @Test func aBranchWithTheNameOfATagIsKnownByItsOwn() throws {
+        let (origin, clone) = try pair()
+        let other = try TestRepo()
+        try other.dir.file("a.txt", "other\n")
+        try other.commit("other")
+        try clone.git("remote", "add", "other", other.url.path)
+        try clone.git("fetch", "-q", "other")
+        try clone.git("branch", "-q", "--set-upstream-to=other/main", "main")
+        try clone.git("tag", "main")
+        #expect(GitClient.currentBranch(clone.url) == "main")
+
+        let before = try clone.git("rev-parse", "origin/main")
+        for repo in [origin, other] {
+            try repo.dir.file("a.txt", "new\n")
+            try repo.commit("new")
+        }
+        #expect(try GitBranches.fetch(in: clone.url, environment: environment))
+        #expect(try clone.git("rev-parse", "other/main") == other.git("rev-parse", "HEAD"))
+        #expect(try clone.git("rev-parse", "origin/main") == before)
+        try clone.git("checkout", "-q", "--detach")
+        #expect(GitClient.currentBranch(clone.url) == "HEAD")
+    }
+
     /// A plain `git fetch` does what the user's settings say, and they can say to delete: tags that the
     /// remote does not have, branches of the remote that are gone there. The app's own fetch deletes nothing.
     @Test func aFetchDeletesNothingWhateverIsSetToBePruned() throws {

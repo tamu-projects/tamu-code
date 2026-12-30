@@ -26,6 +26,27 @@ final class NetworkBlocker {
     }
 }
 
+extension WKPreferences {
+    /// What reaches the network without loading an address, so that the rules of the `NetworkBlocker` do not see it
+    private static let waysAroundTheRules = ["PeerConnectionEnabled", "WebTransportEnabled"]
+
+    /// Turns those off: a script could send what it has read to any host with them, also while the network is closed.
+    /// Nothing public does this. False when this WebKit does not have the switches, and the ways may be open.
+    func closeWaysAroundTheRules() -> Bool {
+        let list = NSSelectorFromString("_features"), set = NSSelectorFromString("_setEnabled:forFeature:"), key = "key"
+        guard WKPreferences.responds(to: list), responds(to: set),
+              let features = (WKPreferences.self as AnyObject).perform(list)?.takeUnretainedValue() as? [NSObject] else { return false }
+        for name in Self.waysAroundTheRules {
+            guard let feature = features.first(where: {
+                $0.responds(to: NSSelectorFromString(key)) && $0.value(forKey: key) as? String == name
+            }) else { return false }
+            typealias Setter = @convention(c) (WKPreferences, Selector, ObjCBool, NSObject) -> Void
+            unsafeBitCast(method(for: set), to: Setter.self)(self, set, false, feature)
+        }
+        return true
+    }
+}
+
 /// Shows the preview of an HTML or Markdown file in a web view.
 ///
 /// The page is not loaded from a `file:` URL. It has an address in the preview's own scheme, and every request
@@ -72,6 +93,11 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
     private var blockerReady = false
     private var rulesAttached = false
     private var hasLoaded = false
+    /// Whether the rules are all there is to see to while the network is closed (`closeWaysAroundTheRules`)
+    private let isClosedOtherwise: Bool
+    /// The page was loaded again after its process went away. A page that takes its process down with it would do so
+    /// again and again: once is enough until there is another one.
+    private var hasRevived = false
     /// Counts the reloads asked for, so that only the last one of a burst is carried out
     private var generation = 0
     /// Where the page is to stay when it is loaded again. nil before it has been loaded.
@@ -95,6 +121,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
         // Nothing of a preview is kept on disk: no cookies, no cache
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        isClosedOtherwise = configuration.preferences.closeWaysAroundTheRules()
         webView = PageView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
         super.init()
         webView.navigationDelegate = self
@@ -127,6 +154,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
 
     func show(_ content: PreviewContent, language: AppLanguage) {
         guard case .page(let html) = content else { return }
+        hasRevived = false
         if drawer == nil {
             resources.html = html
             reload()
@@ -260,6 +288,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
     func setPolicy(_ new: WebPreviewPolicy) {
         guard new != policy else { return }
         policy = new
+        hasRevived = false
         reload()
     }
 
@@ -314,7 +343,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
-        preferences.allowsContentJavaScript = policy.scripts
+        preferences.allowsContentJavaScript = policy.scripts && (policy.network || isClosedOtherwise)
         guard let url = action.request.url else {
             decisionHandler(.cancel, preferences)
             return
@@ -341,6 +370,15 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
             self.landed = Place(value).map { ($0, expected) }
             self.settle()
         }
+    }
+
+    /// The process behind the page is gone, and the page with it, be it that it was there or that it was being loaded.
+    /// It comes back to where it was when it was loaded last: nobody can be asked where the user has scrolled it since.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard !hasRevived else { return }
+        hasRevived = true
+        landed = nil
+        reload()
     }
 
     /// The preview opens no windows

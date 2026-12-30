@@ -143,6 +143,19 @@ import TamuCore
         #expect(try names(dir) == ["a.txt", "b.txt", "sub"])
     }
 
+    /// The same with two names that differ in the case of their letters alone, which a folder can only have on a volume
+    /// that tells the cases apart (`TAMU_TEST_VOLUME`)
+    @Test func aNameThatDiffersInCaseCanBeAnotherEntry() throws {
+        let dir = try TempDir()
+        let first = try dir.file("a.txt", "text\n")
+        guard (try? FileManager.default.linkItem(at: first, to: dir.path("A.txt"))) != nil else { return }
+        #expect(throws: FileOperations.Failure.nameTaken) { try FileOperations.rename(first, to: "A.txt") }
+        #expect(try names(dir) == ["A.txt", "a.txt"])
+        try FileManager.default.removeItem(at: dir.path("A.txt"))
+        #expect(try FileOperations.rename(first, to: "A.txt").lastPathComponent == "A.txt")
+        #expect(try names(dir) == ["A.txt"])
+    }
+
     /// A link is an entry of its own: renaming it leaves what it points to alone
     @Test func aLinkIsRenamedItselfNotWhatItPointsTo() throws {
         let dir = try TempDir()

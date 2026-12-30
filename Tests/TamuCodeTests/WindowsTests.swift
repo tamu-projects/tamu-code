@@ -699,28 +699,31 @@ private final class RecordingPresenter: WindowPresenter {
         #expect(h.projects.workspace.rootURL == fourth.url && h.projects.list[1].workspace == nil)
     }
 
+    /// The folders of each window in the session as it is kept
+    private func saved() throws -> [[String?]] {
+        let first = try #require(SessionStore(defaults: h.scratch.defaults).load())
+        return ([first] + (first.others ?? [])).map { $0.projects.map(\.rootPath) }
+    }
+
+    /// Whichever of the windows comes first
+    private static func sorted(_ windows: [[String?]]) -> [[String?]] { windows.sorted { ($0[0] ?? "") < ($1[0] ?? "") } }
+
     /// Never a state from half way: the project would be in none of the windows, or in both
     @Test func theSessionNeverLosesAProjectOnItsWay() throws {
         let (window, _) = try apart()
-        @MainActor func saved() throws -> [[String?]] {
-            let first = try #require(SessionStore(defaults: h.scratch.defaults).load())
-            return ([first] + (first.others ?? [])).map { $0.projects.map(\.rootPath) }
-        }
         // The window that was used last comes first: the new one
         #expect(try saved() == [[other.url.path], [h.dir.url.path]])
-        /// Whichever of the windows comes first
-        @MainActor func sorted(_ windows: [[String?]]) -> [[String?]] { windows.sorted { ($0[0] ?? "") < ($1[0] ?? "") } }
         var written: Set<[[String?]]> = []
         let token = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: h.scratch.defaults, queue: nil) { _ in
             MainActor.assumeIsolated {
-                if let now = try? saved() { written.insert(sorted(now)) }
+                if let now = try? saved() { written.insert(Self.sorted(now)) }
             }
         }
         defer { NotificationCenter.default.removeObserver(token) }
         #expect(windows.move(window.front, to: h.projects))
         #expect(windows.move(h.projects.front, to: nil))
         let together = [[h.dir.url.path, other.url.path]], apart = [[h.dir.url.path], [other.url.path]]
-        #expect(written == [together, sorted(apart)])
+        #expect(written == [together, Self.sorted(apart)])
         #expect(try saved() == apart.reversed())
         #expect(windows.move(windows.current.front, to: h.projects))
         #expect(try saved() == together)
@@ -919,14 +922,19 @@ private final class RecordingPresenter: WindowPresenter {
             window.isReleasedWhenClosed = false
             return window
         }
-        let last = window(CGRect(x: 120, y: 90, width: 800, height: 500)), scene = window(CGRect(x: 40, y: 40, width: 700, height: 450))
+        // On the screen that the system takes for that of a window which is on none yet: with several of them, a place on
+        // another one is kept as if it were on this one
+        let screen = NSScreen.main?.visibleFrame.origin ?? .zero
+        let last = window(CGRect(x: screen.x + 120, y: screen.y + 90, width: 800, height: 500))
+        let scene = window(CGRect(x: screen.x + 40, y: screen.y + 40, width: 700, height: 450))
         let first = app.windows.first, context = app.stage.context(of: first)
         first.savedFrame = last.frameDescriptor
         context.attach(to: scene)
         #expect(scene.frame == last.frame)
-        scene.setFrameOrigin(CGPoint(x: 60, y: 70))
+        let place = CGPoint(x: screen.x + 60, y: screen.y + 70)
+        scene.setFrameOrigin(place)
         context.attach(to: scene) // as whenever the views come into it again
-        #expect(scene.frame.origin == CGPoint(x: 60, y: 70))
+        #expect(scene.frame.origin == place)
         NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: scene)
         #expect(first.savedFrame == scene.frameDescriptor)
     }
@@ -1063,8 +1071,9 @@ private final class RecordingPresenter: WindowPresenter {
         /// Whether a click there does something in a window that is not in front
         func takesFirstClick(_ x: CGFloat) throws -> Bool {
             let point = CGPoint(x: x, y: window.frame.height - Theme.Metrics.titleBarHeight / 2)
-            let press = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            let press = try #require(event)
             return try #require(window.contentView?.superview?.hitTest(point)).acceptsFirstMouse(for: press)
         }
         func check(_ count: Int) async throws {
