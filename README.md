@@ -41,12 +41,12 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 
 ### Git
 
-- The commit graph, the uncommitted changes, and the diff of a changed file in either of them (read-only).
+- The commit graph, the uncommitted changes, and the diff of a changed file in either of them (read-only). Of a submodule only a change of its commit is listed, not what is uncommitted inside it: open its folder to see that.
 - The branch in the status bar, which also switches to another one. While there are unsaved edits, it does not switch.
 - At the end of the line the cursor is on: who last changed it, when, and with what commit.
 - Fetching from the remote every few minutes, when turned on.
 - Switching branches and fetching are the only two things that change a repository. Tamu Code does not commit, push, stash or discard.
-- The settings of a repository can name commands that Git runs. A folder from somebody else, with its `.git` in it, would run them as soon as it is opened. So Git stays off in a repository that has more than the everyday settings, a hook, or a link in its `.git`, until you allow it in the panel of the changes. Files can be viewed and edited either way. [A setting](#settings-file) asks in every repository, or in none.
+- The settings of a repository can name commands that Git runs. A folder from somebody else, with its `.git` in it, would run them as soon as it is opened. So Git stays off in a repository that has more than the everyday settings, a hook, or a link in its `.git`, until you allow it in the panel of the changes. Until then Git is only asked where the repository is and which settings it has, which runs none of them. What you allow is the repository, with whatever its settings become later; the settings window takes it back. Files can be viewed and edited either way. [A setting](#settings-file) asks in every repository, or in none.
 
 ### Settings and the rest of the system
 
@@ -101,7 +101,7 @@ Staying light comes before features. These are the goals, for one project with n
 
 - macOS 27 or later
 - Xcode 27 or later. The package is built and tested with Xcode's toolchain; the Command Line Tools alone are not supported.
-- For the Git features, the git that comes with Xcode or the Command Line Tools, or one from Homebrew. Tamu Code does not come with its own.
+- For the Git features, git 2.45.1 or later: the one that comes with Xcode or the Command Line Tools, or one from Homebrew. An older one is not used. Tamu Code does not come with its own.
 
 ## Build, run and test
 

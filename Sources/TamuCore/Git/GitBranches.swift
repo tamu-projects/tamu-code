@@ -94,7 +94,7 @@ package enum GitBranches {
         // Quiet: to say what is changed, git would run in the submodules, with settings nobody has looked at. The user's
         // own can have every switch go into them.
         _ = try GitClient.run(["switch", "--quiet", "--no-recurse-submodules", "--no-overwrite-ignore", how, branch.name], in: dir,
-                              environment: quiet.merging(environment) { _, given in given })
+                              environment: quiet.merging(environment) { _, given in given }, isChanging: true)
     }
 
     /// Fetches from the remote of the current branch (git's default), and only what brings the remote's
@@ -110,7 +110,7 @@ package enum GitBranches {
         let environment = quiet.merging(environment) { _, given in given }
         guard let remote = remoteToFetch(in: dir, environment) else { return false }
         _ = try GitClient.run(["fetch", "--quiet", "--no-prune", "--no-prune-tags", "--no-recurse-submodules", remote],
-                              in: dir, environment: environment, timeout: timeout)
+                              in: dir, environment: environment, timeout: timeout, isChanging: true)
         return true
     }
 

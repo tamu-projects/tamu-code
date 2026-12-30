@@ -91,6 +91,8 @@ private struct GitPanel<Rows: View>: View {
                     gitMissing(language)
                 } else if let question = git.question {
                     askForGit(question, language)
+                } else if git.isUnreadable {
+                    notice(L10n.string(.gitUnreadable, language))
                 } else if !git.isRepository {
                     // Until the first look has finished, nobody knows whether it is one
                     notice(L10n.string(git.graphWasRead ? .notARepository : .loading, language))
@@ -142,37 +144,50 @@ private struct GitPanel<Rows: View>: View {
     /// git was not run here, because the repository has something of its own that it could run. The names were written
     /// by whoever made the repository: they are shown as they are, each cut to one line.
     private func askForGit(_ question: GitPermissions.Question, _ language: AppLanguage) -> some View {
-        VStack(spacing: 10) {
-            Text(L10n.string(.gitAskTitle, language)).font(Theme.Fonts.body.weight(.semibold))
-                .multilineTextAlignment(.center)
-            Text(L10n.string(question.reasons.isEmpty ? .gitAskAlways : .gitAskUnusual, language))
-                .foregroundStyle(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if !question.reasons.isEmpty {
-                VStack(spacing: 2) {
-                    ForEach(question.reasons.prefix(Self.reasonLimit), id: \.self) { reason in
-                        Text(verbatim: reason).lineLimit(1).truncationMode(.middle).help(Text(verbatim: reason))
+        // Longer than a small window is high
+        ScrollView {
+            VStack(spacing: 10) {
+                Text(L10n.string(.gitAskTitle, language)).font(Theme.Fonts.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                Text(verbatim: (question.directory as NSString).abbreviatingWithTildeInPath)
+                    .font(Theme.Fonts.code)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(Text(verbatim: question.directory))
+                Text(L10n.string(question.reasons.isEmpty ? .gitAskAlways : .gitAskUnusual, language))
+                    .foregroundStyle(theme.textMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !question.reasons.isEmpty {
+                    VStack(spacing: 2) {
+                        ForEach(question.reasons.prefix(Self.reasonLimit), id: \.self) { reason in
+                            Text(verbatim: reason).lineLimit(1).truncationMode(.middle).help(Text(verbatim: reason))
+                        }
+                        if question.reasons.count > Self.reasonLimit {
+                            Text(verbatim: "+\(question.reasons.count - Self.reasonLimit)")
+                        }
                     }
-                    if question.reasons.count > Self.reasonLimit {
-                        Text(verbatim: "+\(question.reasons.count - Self.reasonLimit)")
-                    }
+                    .font(Theme.Fonts.code)
                 }
-                .font(Theme.Fonts.code)
+                Text(L10n.string(.gitAskAdvice, language))
+                    .foregroundStyle(theme.textMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(L10n.string(.allowGit, language)) { workspace.allowGit(question) }
             }
-            Text(L10n.string(.gitAskAdvice, language))
-                .foregroundStyle(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(L10n.string(.allowGit, language)) { workspace.allowGit(question) }
+            .padding(.horizontal, 20)
+            .padding(.bottom, Theme.Metrics.listInset)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func notice(_ text: String) -> some View {
         Text(text)
             .foregroundStyle(theme.textMuted)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

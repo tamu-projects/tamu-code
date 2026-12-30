@@ -110,10 +110,13 @@ final class AlertPrompts: WorkspacePrompts {
             alert.informativeText = text(.unsavedBeforeSwitchMessage)
         case .branchSwitchFailed(let branch, let reason):
             alert.messageText = String(format: text(.branchSwitchFailed), branch)
-            alert.informativeText = reason
+            alert.informativeText = text(.branchMayBeSwitched) + "\n\n" + reason
         case .otherRepositoryAtSwitch(let branch):
-            alert.messageText = String(format: text(.branchSwitchFailed), branch)
+            alert.messageText = String(format: text(.branchNotSwitched), branch)
             alert.informativeText = text(.otherRepositoryAtSwitch)
+        case .gitNotAllowedAtSwitch(let branch):
+            alert.messageText = String(format: text(.branchNotSwitched), branch)
+            alert.informativeText = text(.gitNotAllowedAtSwitch)
         }
         alert.runModal()
     }

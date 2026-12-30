@@ -19,6 +19,8 @@ final class GitGraphModel {
         var isRepository = false
         /// The user has to allow git here first (`GitPermissions`). Nothing else was read then.
         var question: GitPermissions.Question?
+        /// git was not run because the repository could not be looked at (`GitPermissions.Answer.unreadable`)
+        var isUnreadable = false
         /// The commit graph; nil when it was not read because nobody is looking at it
         var entries: [Entry]? = []
         var currentBranch: String?
@@ -41,8 +43,13 @@ final class GitGraphModel {
             var snapshot = Snapshot()
             snapshot.gitAvailable = GitClient.isAvailable
             guard snapshot.gitAvailable else { return snapshot }
-            if case .asks(let question) = GitPermissions.shared.answer(for: root) {
+            switch GitPermissions.shared.answer(for: root) {
+            case .allowed: break
+            case .asks(let question):
                 snapshot.question = question
+                return snapshot
+            case .unreadable:
+                snapshot.isUnreadable = true
                 return snapshot
             }
             guard GitClient.isRepository(root) else { return snapshot }
@@ -85,6 +92,8 @@ final class GitGraphModel {
     private(set) var isRepository = false
     /// What the user has to allow before git is run in the folder; nil when there is nothing to ask
     private(set) var question: GitPermissions.Question?
+    /// git is not run in the folder because its repository could not be looked at
+    private(set) var isUnreadable = false
     private(set) var currentBranch: String?
     /// Whether git was found. True until the first look has finished, so that the "install git" notice does
     /// not flash at launch.
@@ -219,6 +228,7 @@ final class GitGraphModel {
         gitAvailable = snapshot.gitAvailable
         isRepository = snapshot.isRepository
         question = snapshot.question
+        isUnreadable = snapshot.isUnreadable
         if let read = snapshot.entries {
             entries = read
             graphWasRead = true

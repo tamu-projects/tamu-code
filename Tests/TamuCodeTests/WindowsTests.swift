@@ -1071,9 +1071,9 @@ private final class RecordingPresenter: WindowPresenter {
         /// Whether a click there does something in a window that is not in front
         func takesFirstClick(_ x: CGFloat) throws -> Bool {
             let point = CGPoint(x: x, y: window.frame.height - Theme.Metrics.titleBarHeight / 2)
-            let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+            let press = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
                                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-            let press = try #require(event)
+            #expect(press != nil)
             return try #require(window.contentView?.superview?.hitTest(point)).acceptsFirstMouse(for: press)
         }
         func check(_ count: Int) async throws {

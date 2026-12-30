@@ -8,10 +8,13 @@ package enum GitClient {
         package let message: String
         /// git's exit status. nil when git gave no answer (not found, or ended by a signal)
         package let status: Int32?
+        /// git was not started, because it may not be run there (`GitPermissions`)
+        package let isRefusal: Bool
 
-        package init(message: String, status: Int32? = nil) {
+        package init(message: String, status: Int32? = nil, isRefusal: Bool = false) {
             self.message = message
             self.status = status
+            self.isRefusal = isRefusal
         }
     }
 
@@ -23,19 +26,26 @@ package enum GitClient {
     @discardableResult
     package static func relocate() -> Bool { GitLocator.shared.relocate() != nil }
 
-    /// Where git is told to work, and that a folder is no repository for merely looking like the inside of a `.git`:
-    /// such a folder can be a part of what was cloned, and its settings would be somebody else's (`GitPermissions`).
-    /// The setting is the user's to make, and one that is given like this counts as that.
-    private static func place(_ dir: URL) -> [String] { ["-c", "safe.bareRepository=explicit", "-C", dir.path] }
+    /// What git is told whatever it is to do. The settings hold for every git that it starts in turn.
+    /// - Where to work.
+    /// - A folder is no repository for merely looking like the inside of a `.git`: such a folder can be a part of what was
+    ///   cloned, and its settings would be somebody else's (`GitPermissions`). The setting is the user's to make, and one
+    ///   that is given like this counts as that.
+    /// - It does not tidy up: after a fetch (also one that a switch needs) it would take away objects and what is left of
+    ///   other work trees, and write files about the commits. The git that the user runs does that.
+    private static func place(_ dir: URL) -> [String] {
+        ["-c", "safe.bareRepository=explicit", "-c", "maintenance.auto=false", "-c", "fetch.writeCommitGraph=false", "-C", dir.path]
+    }
 
     /// The one place where git is started in a folder. `isAllowed` is for `GitPermissions`, which has to ask git
-    /// before it can say; everybody else is refused where git may not be run.
+    /// before it can say; everybody else is refused where git may not be run. `isChanging` is for what changes the
+    /// repository.
     private static func process(_ args: [String], in dir: URL?, environment: [String: String],
-                                isAllowed: Bool = false) throws -> Process {
+                                isAllowed: Bool = false, isChanging: Bool = false) throws -> Process {
         guard let exe = executable else { throw Failure(message: "git not found") }
-        if let dir, !isAllowed, GitPermissions.shared.answer(for: dir) != .allowed {
+        if let dir, !isAllowed, GitPermissions.shared.answer(for: dir, isChanging: isChanging) != .allowed {
             // With a status: this is an answer, which stays until the user gives another one
-            throw Failure(message: "git is not allowed to run in this repository", status: 128)
+            throw Failure(message: "git is not allowed to run in this repository", status: 128, isRefusal: true)
         }
         let p = Process()
         p.executableURL = exe
@@ -74,15 +84,17 @@ package enum GitClient {
 
     /// For `GitPermissions` alone: runs git without asking whether it may. Only for what starts nothing, whatever the
     /// repository says.
-    static func ask(_ args: [String], in dir: URL) throws -> Data {
-        try output(of: process(args, in: dir, environment: [:], isAllowed: true), okStatuses: [0], timeout: nil)
+    static func ask(_ args: [String], in dir: URL, timeout: TimeInterval) throws -> Data {
+        try output(of: process(args, in: dir, environment: [:], isAllowed: true), okStatuses: [0], timeout: timeout)
     }
 
     /// Throws unless the exit status is one of `okStatuses`. With a `timeout`, git is ended when it has not
     /// finished by then (a call that talks to a server can wait for ever), and that throws too.
-    package static func runData(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0],
-                                environment: [String: String] = [:], timeout: TimeInterval? = nil) throws -> Data {
-        try output(of: process(args, in: dir, environment: environment), okStatuses: okStatuses, timeout: timeout)
+    /// `isChanging`: git changes the repository (`GitPermissions` looks at it anew).
+    package static func runData(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0], environment: [String: String] = [:],
+                                timeout: TimeInterval? = nil, isChanging: Bool = false) throws -> Data {
+        try output(of: process(args, in: dir, environment: environment, isChanging: isChanging), okStatuses: okStatuses,
+                   timeout: timeout)
     }
 
     private static func output(of p: Process, okStatuses: Set<Int32>, timeout: TimeInterval?) throws -> Data {
@@ -133,10 +145,10 @@ package enum GitClient {
         return (results[0], results[1])
     }
 
-    package static func run(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0],
-                            environment: [String: String] = [:], timeout: TimeInterval? = nil) throws -> String {
-        String(decoding: try runData(args, in: dir, okStatuses: okStatuses, environment: environment, timeout: timeout),
-               as: UTF8.self)
+    package static func run(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0], environment: [String: String] = [:],
+                            timeout: TimeInterval? = nil, isChanging: Bool = false) throws -> String {
+        String(decoding: try runData(args, in: dir, okStatuses: okStatuses, environment: environment, timeout: timeout,
+                                     isChanging: isChanging), as: UTF8.self)
     }
 
     /// Hands the standard output over record by record, without holding all of it in memory. git is ended when

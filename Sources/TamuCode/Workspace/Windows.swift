@@ -46,6 +46,8 @@ final class Windows {
     /// While the session is being restored, or a project is on its way from one window to another, nothing is
     /// written: a state from half way would replace it
     @ObservationIgnored private var savesLater = false
+    /// The user has allowed git in some repository, which can be taken back (`forgetAllowedGit`)
+    private(set) var hasAllowedGit = false
     /// What was said about the switch of the branch that git is making now, for projects that come later
     @ObservationIgnored private(set) var switchNews: [SwitchNews] = []
 
@@ -72,6 +74,7 @@ final class Windows {
         }
         // Before any folder is opened, so that git is not run in one under another rule
         environment.askBeforeGit(settings.askBeforeGit)
+        hasAllowedGit = environment.hasAllowedGit()
         settings.onAskBeforeGitChanged = { [weak self] in
             guard let self else { return }
             self.environment.askBeforeGit(self.settings.askBeforeGit)
@@ -373,7 +376,14 @@ final class Windows {
         for window in list { for workspace in window.workspaces { workspace.appBecameActive() } }
     }
 
+    /// The user wants to be asked again wherever they have allowed git
+    func forgetAllowedGit() {
+        environment.forgetAllowedGit()
+        gitPermissionsChanged()
+    }
+
     func gitPermissionsChanged() {
+        hasAllowedGit = environment.hasAllowedGit()
         for workspace in all.flatMap(\.workspaces) { workspace.gitPermissionsChanged() }
     }
 

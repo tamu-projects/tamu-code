@@ -9,7 +9,7 @@ struct SettingsView: View {
     var body: some View {
         let language = context.settings.language
         TabView {
-            GeneralSettings(settings: context.settings)
+            GeneralSettings(settings: context.settings, windows: context.windows)
                 .tabItem { Label(L10n.string(.general, language), systemImage: "gearshape") }
             ShortcutSettings(store: context.keyBindings, recorder: context.recorder, language: language)
                 .tabItem { Label(L10n.string(.keyboardShortcuts, language), systemImage: "keyboard") }
@@ -43,6 +43,7 @@ extension AppAppearance {
 
 private struct GeneralSettings: View {
     let settings: AppSettings
+    let windows: Windows
     @State private var isChoosingMermaid = false
     /// How often a file was chosen: the same one can be there again by then
     @State private var mermaidChoices = 0
@@ -90,6 +91,10 @@ private struct GeneralSettings: View {
                 Text(L10n.string(.askBeforeGitHint, language))
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(.secondary)
+                LabeledContent(L10n.string(.allowedGit, language)) {
+                    Button(L10n.string(.forgetAllowedGit, language)) { windows.forgetAllowedGit() }
+                        .disabled(!windows.hasAllowedGit)
+                }
                 Toggle(L10n.string(.lineBlame, language), isOn: $settings.lineBlame)
                 Toggle(L10n.string(.autoFetch, language), isOn: $settings.autoFetch)
                 Text(L10n.string(.autoFetchHint, language))

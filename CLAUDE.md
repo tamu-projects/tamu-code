@@ -22,14 +22,14 @@ Xcode のツールチェーンを使う（Command Line Tools だけでは SwiftU
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift build                              # デバッグビルド
-swift run TamuCode [フォルダ] [ファイル…]   # 起動。前回のプロジェクトを戻し、渡したものを表に出す
-swift test                               # 全テスト
-swift test --filter GraphLayoutTests     # 一部だけ
-
-scripts/bundle.sh [debug|release]        # dist/TamuCode.app を作る（ad-hoc 署名。既定は release）
-scripts/make-icon.sh                     # design/TamuCode.icon → scripts/AppIcon.icns（Icon Composer が必要。アイコンを編集したら実行してコミット）
+swift build
+swift test
+swift test --filter GraphLayoutTests
 ```
+
+- `swift run TamuCode`：起動。後ろにフォルダとファイルを並べられる。前回のプロジェクトを戻し、渡したものを表に出す。
+- `scripts/bundle.sh`：`dist/TamuCode.app` を作る（ad-hoc 署名）。既定は release で、`debug` を渡すとデバッグビルド。
+- `scripts/make-icon.sh`：`design/TamuCode.icon` から `scripts/AppIcon.icns` を作る（Icon Composer が必要）。アイコンを編集したら実行してコミットする。
 
 ## 構成
 

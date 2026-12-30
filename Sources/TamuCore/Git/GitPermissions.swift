@@ -31,16 +31,20 @@ package final class GitPermissions: @unchecked Sendable {
         /// The settings, the hooks and the links that are not known to be harmless. None when the user is asked everywhere and
         /// there is nothing of the kind.
         package let reasons: [String]
-        /// The directory and which one it is: another one that comes to the same path later is asked about again
+        /// The directory and which one it is: another one that comes to the same path later is asked about again. With
+        /// the folder where that one only leads to the directory: it is not what was allowed as the repository's own.
         let repository: String
+        /// The folder with the `.git`
+        let top: String
     }
 
     package enum Answer: Sendable, Equatable {
         /// git may be run: there is nothing to ask about, the user has allowed it, or there is no repository
         case allowed
         case asks(Question)
-        /// git does not say what the settings are, or it would take something else for the repository than what is
-        /// looked at here. It is not run then: it would fail, or do what nobody has looked at.
+        /// git does not say what the settings are, a part of the repository cannot be looked at, or git would take
+        /// something else for the repository than what is looked at here. It is not run then: it would fail, or do what
+        /// nobody has looked at.
         case unreadable
     }
 
@@ -56,8 +60,10 @@ package final class GitPermissions: @unchecked Sendable {
     private var allowed: Set<String> = []
     private var defaults: UserDefaults?
     private var entries: [String: Entry] = [:]
+    /// How long git may take to answer. One that waits for ever (for a pipe in the place of a file) is ended.
+    private let patience: TimeInterval
 
-    package init() {}
+    package init(patience: TimeInterval = 10) { self.patience = patience }
 
     package var policy: Policy {
         get { lock.withLock { asking } }
@@ -73,31 +79,46 @@ package final class GitPermissions: @unchecked Sendable {
         }
     }
 
-    /// The user lets git do as this repository says, from now on
+    /// The user lets git do as this repository says, from now on. Nothing is allowed when there is something else to
+    /// ask about by now than what they were shown. Runs git: call it off the main thread.
     package func allow(_ question: Question) {
+        guard look(at: question.top)?.question == question else { return }
         lock.withLock {
             allowed.insert(question.repository)
             defaults?.set(allowed.sorted(), forKey: Self.key)
         }
     }
 
-    /// Whether git may be run in the folder. Runs git itself when the repository is a new one or its settings have
-    /// changed: call it off the main thread.
-    package func answer(for folder: URL) -> Answer {
+    /// Whether the user has allowed git in any repository
+    package var hasAllowed: Bool { lock.withLock { !allowed.isEmpty } }
+
+    /// Takes back all that the user has allowed: they are asked again
+    package func forgetAllowed() {
+        lock.withLock {
+            allowed = []
+            defaults?.removeObject(forKey: Self.key)
+        }
+    }
+
+    /// Whether git may be run in the folder, to change the repository (`isChanging`) or only to read it. Runs git itself
+    /// when the repository is a new one or its settings have changed: call it off the main thread.
+    package func answer(for folder: URL, isChanging: Bool = false) -> Answer {
         guard policy != .never else { return .allowed }
         let path = FilePath.canonical(folder).path
         // Below a `.git` git finds more repositories (those of the submodules and of other work trees), and takes them
         // for what they are whatever it is told (`GitClient.place`). A link can lead there.
         guard !path.split(separator: "/").contains(where: { $0.lowercased() == ".git" }) else { return .unreadable }
         guard let top = Self.repository(of: path) else { return .allowed }
-        // Taken before git reads them: what changes meanwhile is seen the next time
-        if let known = lock.withLock({ entries[top] }), known.stamps.allSatisfy({ (Stamp($0.key) ?? .missing) == $0.value }) {
-            return answer(to: known.question)
+        // Only leave to read is given from memory. The stamps do not tell of a link that came or went since: it matters
+        // when git writes, and when the user has taken away what they were asked about.
+        if !isChanging, let known = lock.withLock({ entries[top] }), answer(to: known.question) == .allowed,
+           known.stamps.allSatisfy({ (Stamp($0.key) ?? .missing) == $0.value }) {
+            return .allowed
         }
-        // No answer is not kept: whatever was in the way can be put right without a sign
-        guard let entry = Self.look(at: top) else { return .unreadable }
+        let entry = look(at: top)
+        // No answer is not kept (whatever is in the way can be put right without a sign), nor is the one before it
         lock.withLock { entries[top] = entry }
-        return answer(to: entry.question)
+        return entry.map { answer(to: $0.question) } ?? .unreadable
     }
 
     private func answer(to question: Question) -> Answer {
@@ -122,9 +143,10 @@ package final class GitPermissions: @unchecked Sendable {
     }
 
     /// nil when git does not say what is there
-    private static func look(at top: String) -> Entry? {
+    private func look(at top: String) -> Entry? {
         let folder = URL(fileURLWithPath: top, isDirectory: true)
         var stamps: [String: Stamp] = [:]
+        // Taken before git reads what is there: what changes meanwhile is seen the next time
         func watch(_ path: String) { stamps[path] = Stamp(path) ?? .missing }
         watch(top + "/.git")
         guard let paths = places(in: folder) else { return nil }
@@ -133,26 +155,27 @@ package final class GitPermissions: @unchecked Sendable {
         watch(own + "/config.worktree")
         watch(common + "/config")
         watch(hooks)
-        guard let list = try? GitClient.ask(["config", "--list", "--show-scope", "--name-only", "-z"], in: folder),
+        guard let list = try? GitClient.ask(["config", "--list", "--show-scope", "--name-only", "-z"], in: folder, timeout: patience),
               let identity = Stamp(common)?.identity else { return nil }
-        var reasons = questionable(in: list)
+        var elsewhere: [String] = []
         // The files that git reads and writes are somewhere else than in the folder with the `.git`
-        if FilePath.canonical(URL(fileURLWithPath: paths[2])).path != top { reasons.append("core.worktree") }
-        reasons += detours(from: top, own: own, common: common, hasWorkTree: names(in: list).contains("core.worktree"))
-        reasons += links(in: common, shownAs: ".git")
-        if own != common, own.hasPrefix(common) { reasons += links(in: own, shownAs: ".git" + own.dropFirst(common.count)) }
-        reasons += Self.hooks(in: hooks)
-        return Entry(stamps: stamps, question: Question(directory: common, reasons: reasons,
-                                                        repository: identity + ":" + common))
+        if FilePath.canonical(URL(fileURLWithPath: paths[2])).path != top { elsewhere.append("core.worktree") }
+        elsewhere += Self.detours(from: top, own: own, common: common, hasWorkTree: Self.names(in: list).contains("core.worktree"))
+        // The directory of a second work tree is in there too, or it is a detour
+        guard let links = Self.links(in: common) else { return nil }
+        let repository = identity + ":" + common + (elsewhere.isEmpty ? "" : ":" + top)
+        return Entry(stamps: stamps, question: Question(
+            directory: common, reasons: Self.questionable(in: list) + elsewhere + links + Self.hooks(in: hooks),
+            repository: repository, top: top))
     }
 
     /// The git directory, the one that all work trees share, and the top folder; nil when git does not name all three.
     /// (Neither this nor the list of the settings runs anything, whatever the settings are.)
-    private static func places(in folder: URL) -> [String]? {
+    private func places(in folder: URL) -> [String]? {
         let names = ["--git-dir", "--git-common-dir", "--show-toplevel"]
         /// git's answer without the line break that ends it
         func ask(_ names: [String]) -> String? {
-            guard let answer = try? GitClient.ask(["rev-parse", "--path-format=absolute"] + names, in: folder),
+            guard let answer = try? GitClient.ask(["rev-parse", "--path-format=absolute"] + names, in: folder, timeout: patience),
                   answer.last == 0x0A else { return nil }
             return String(decoding: answer.dropLast(), as: UTF8.self)
         }
@@ -181,28 +204,48 @@ package final class GitPermissions: @unchecked Sendable {
         return found
     }
 
-    /// The links among the files that git writes, each with where it leads: git writes through them, into a file of
-    /// the user's (what it notes about a switch holds the name of the branch). It makes none itself. Not looked at is
-    /// what it only makes new files in (the folders of the objects) and what belongs to other repositories.
-    private static func links(in directory: String, shownAs name: String) -> [String] {
-        guard let path = strdup(directory) else { return [name] }
+    /// The links in the git directory, each with where it leads: git writes through them, into a file of the user's (what
+    /// it notes about a switch holds the name of the branch), and clears folders behind them. It makes none itself.
+    /// Everything is looked at but what is known to need no look (`isPassedOver`), and not the other way round: the disk
+    /// takes `LOGS` for `logs`, and git has more places that it writes to than one would name.
+    /// nil when a part cannot be looked at: git finds a file by its name in a folder that cannot be listed, and a link
+    /// there would go unseen.
+    private static func links(in directory: String) -> [String]? {
+        guard let path = strdup(directory) else { return nil }
         defer { free(path) }
         var arguments: [UnsafeMutablePointer<CChar>?] = [path, nil]
         // As in `FileIndex.walk`
-        guard let stream = fts_open(&arguments, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [name] }
+        guard let stream = fts_open(&arguments, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return nil }
         defer { fts_close(stream) }
         var found: [String] = []
-        while let entry = fts_read(stream) {
-            let level = entry.pointee.fts_level, info = Int32(entry.pointee.fts_info)
-            guard level > 0 else { continue }
-            let full = String(cString: entry.pointee.fts_path), part = String(full.dropFirst(directory.count + 1))
-            if info == FTS_SL || info == FTS_SLNONE {
-                found.append("\(name)/\(part) -> " + ((try? FileManager.default.destinationOfSymbolicLink(atPath: full)) ?? "?"))
-            } else if info == FTS_D, !["refs", "logs", "info"].contains(part.split(separator: "/").first), !(level == 1 && part == "objects") {
+        while true {
+            errno = 0
+            guard let entry = fts_read(stream) else { return errno == 0 ? found.sorted() : nil }
+            let info = Int32(entry.pointee.fts_info)
+            if [FTS_DNR, FTS_ERR, FTS_NS].contains(info) {
+                // Gone since its folder was listed: git makes files and takes them away all the time
+                if entry.pointee.fts_errno == ENOENT { continue }
+                return nil
+            }
+            guard entry.pointee.fts_level > 0, [FTS_SL, FTS_SLNONE, FTS_D].contains(info) else { continue }
+            let full = String(cString: entry.pointee.fts_path)
+            // By bytes: a mark at the start of a name would be one character with the `/` before it
+            let part = String(decoding: full.utf8.dropFirst(directory.utf8.count + 1), as: UTF8.self)
+            if info != FTS_D {
+                found.append(".git/\(part) -> " + ((try? FileManager.default.destinationOfSymbolicLink(atPath: full)) ?? "?"))
+            } else if isPassedOver(part) {
                 fts_set(stream, entry, FTS_SKIP)
             }
         }
-        return found.sorted()
+    }
+
+    /// A folder in the git directory whose contents need no look: the repositories of the submodules, which are looked at
+    /// on their own when git is to be run there, the hooks (`hooks`), and the folders of the objects, where git makes new
+    /// files and never writes into one that is there. There can be very many of those.
+    private static func isPassedOver(_ part: String) -> Bool {
+        if ["modules", "hooks", "objects/pack", "lfs/objects"].contains(part) { return true }
+        let name = part.dropFirst("objects/".count)
+        return part.hasPrefix("objects/") && name.utf8.count == 2 && name.allSatisfy(\.isHexDigit)
     }
 
     /// The settings in the output of `git config --list --show-scope --name-only -z` that belong to the repository

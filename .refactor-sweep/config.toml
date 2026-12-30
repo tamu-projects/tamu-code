@@ -104,6 +104,8 @@ protect_id_patterns = [
   '::thePreviewKeepsFollowingWhenTheEditorShowsAnotherDocument\(',
   '\.TreeEditHoldTests::',
   '\.GitPermissionsTests::',
+  '::onlyARecentGitIsUsed\(',
+  '::whatWasFoundBeforeGitWasAllowedIsLookedForAgain\(',
   '::aPageKeepsItsPlaceWhenTheOneBeforeItEndsLate\(',
   '::aPageWhoseProcessIsGoneComesBackToItsPlace\(',
   '::aPageIsBroughtBackOnceForEachText\(',

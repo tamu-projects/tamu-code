@@ -40,18 +40,37 @@ package final class GitLocator: @unchecked Sendable {
         ]
     }
 
-    /// The first candidate that is executable and answers `--version`.
+    /// The first git that has what the app keeps itself safe with: it can be told not to take a folder for a repository
+    /// that only looks like one (`safe.bareRepository`, 2.38), and one that serves a remote on this disk fetches nothing
+    /// for it by itself (2.45.1; older series got that too, and are not told apart here). An older one
+    /// passes over both without a word.
+    package static let oldest = (2, 45, 1)
+
+    /// The first candidate that is executable, answers `--version` and is not older than `oldest`.
     /// A file can exist and still fail to launch (for example when the sandbox denies execution),
     /// so each candidate is actually run once to make sure.
     package static func locate(candidates: [String] = candidates()) -> URL? {
         var seen = Set<String>()
         for path in candidates where seen.insert(path).inserted {
-            if FileManager.default.isExecutableFile(atPath: path), responds(path) { return URL(fileURLWithPath: path) }
+            if FileManager.default.isExecutableFile(atPath: path), let answer = answer(of: path), isRecent(answer) {
+                return URL(fileURLWithPath: path)
+            }
         }
         return nil
     }
 
-    private static func responds(_ path: String) -> Bool {
+    /// Whether what git says of its version ("git version 2.54.0 (Apple Git-157)") is `oldest` or later
+    package static func isRecent(_ answer: String) -> Bool {
+        let prefix = "git version "
+        guard answer.hasPrefix(prefix) else { return false }
+        // Not every part has to be a number ("2.46.0.rc1", "2.46.GIT")
+        let parts = answer.dropFirst(prefix.count).prefix { !$0.isWhitespace }.split(separator: ".").map { Int($0) ?? 0 }
+        guard parts.count >= 2 else { return false }
+        return (parts[0], parts[1], parts.count > 2 ? parts[2] : 0) >= oldest
+    }
+
+    /// What it says when it is asked for its version; nil when it cannot be run
+    private static func answer(of path: String) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = ["--version"]
@@ -59,9 +78,9 @@ package final class GitLocator: @unchecked Sendable {
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return false }
+        guard (try? p.run()) != nil else { return nil }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        return p.terminationStatus == 0 && String(decoding: data, as: UTF8.self).hasPrefix("git version")
+        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
     }
 }

@@ -35,11 +35,14 @@ enum WorkspaceProblem: Equatable, Sendable {
     case unsavedEditsBeforeSwitch(branch: String)
     /// The same, with the edits in another project, which has files of the repository open
     case unsavedEditsInOtherProject(branch: String, project: String)
-    /// git refused to switch to the branch; `reason` is what it said
+    /// git reported an error at the switch; `reason` is what it said. It may have switched all the same (a hook that
+    /// fails afterwards).
     case branchSwitchFailed(branch: String, reason: String)
     /// The open folder came to be in another repository than the one that was to be switched; nothing was
     /// switched
     case otherRepositoryAtSwitch(branch: String)
+    /// There is something in the repository that the user has to be asked about first; nothing was switched
+    case gitNotAllowedAtSwitch(branch: String)
 }
 
 /// Why a branch was not switched to
@@ -48,6 +51,8 @@ enum BranchSwitchFailure: Equatable, Sendable {
     case refused(String)
     /// git was not started: the folder is not in the repository that was to be switched
     case otherRepository
+    /// git was not started: it may not be run there, as the repository is now (`GitPermissions`)
+    case notAllowed
 }
 
 /// What there is to know about a switch of the branch that git is making
@@ -153,9 +158,13 @@ struct WorkspaceEnvironment: Sendable {
     var relocateGit: @MainActor () async -> Bool = {
         await Task.detached(priority: .utility) { GitClient.relocate() }.value
     }
-    /// Lets git run in a repository that the user was asked about, and says where to ask. Tests replace them: what is
-    /// allowed is known to the whole process.
-    var allowGit: @MainActor (GitPermissions.Question) -> Void = { GitPermissions.shared.allow($0) }
+    /// Lets git run in a repository that the user was asked about, takes back all that was allowed, and says where to
+    /// ask. Tests replace them: what is allowed is known to the whole process.
+    var allowGit: @MainActor (GitPermissions.Question) async -> Void = { question in
+        await Task.detached(priority: .userInitiated) { GitPermissions.shared.allow(question) }.value
+    }
+    var hasAllowedGit: @MainActor () -> Bool = { GitPermissions.shared.hasAllowed }
+    var forgetAllowedGit: @MainActor () -> Void = { GitPermissions.shared.forgetAllowed() }
     var askBeforeGit: @MainActor (GitPermissions.Policy) -> Void = { GitPermissions.shared.policy = $0 }
     /// Moves a file or folder to the Trash. Tests replace it: the real Trash is the user's.
     var trash: @MainActor (URL) throws -> Void = { try FileOperations.trash($0) }
@@ -170,6 +179,8 @@ struct WorkspaceEnvironment: Sendable {
                 return nil
             } catch is GitBranches.OtherRepository {
                 return .otherRepository
+            } catch let failure as GitClient.Failure where failure.isRefusal {
+                return .notAllowed
             } catch {
                 return .refused((error as? GitClient.Failure)?.message ?? error.localizedDescription)
             }

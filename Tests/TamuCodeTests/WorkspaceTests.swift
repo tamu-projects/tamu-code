@@ -131,6 +131,7 @@ final class RepositoryStub: @unchecked Sendable {
     private var others: [String: String] = [:]
     private var ignoredPaths: Set<String> = []
     private var asked: GitPermissions.Question?
+    private var missing = false
     private var graphs: [Bool] = []
 
     var count: Int { lock.withLock { reads } }
@@ -142,6 +143,11 @@ final class RepositoryStub: @unchecked Sendable {
     var question: GitPermissions.Question? {
         get { lock.withLock { asked } }
         set { lock.withLock { asked = newValue } }
+    }
+    /// No git is said to be on this Mac
+    var isMissing: Bool {
+        get { lock.withLock { missing } }
+        set { lock.withLock { missing = newValue } }
     }
     /// What git is said to ignore
     var ignored: Set<String> {
@@ -164,6 +170,7 @@ final class RepositoryStub: @unchecked Sendable {
             foldersRead.append(folder.path)
             let directory = others[folder.path] ?? directory
             graphs.append(graph)
+            if missing { return GitGraphModel.Snapshot(gitAvailable: false) }
             if let asked { return GitGraphModel.Snapshot(question: asked) }
             // The top folder of the repository is the folder above its git directory
             var snapshot = GitGraphModel.Snapshot(gitAvailable: true, isRepository: directory != nil, entries: graph ? [] : nil,
@@ -248,6 +255,8 @@ final class GitStub {
     var refusal: String?
     /// The folder is said to be in another repository than the one to be switched
     var isElsewhere = false
+    /// git is said not to be allowed there
+    var isNotAllowed = false
     private(set) var switched: [String] = []
     /// The top folders of the repositories that were to be switched
     private(set) var tops: [String] = []
@@ -260,6 +269,8 @@ final class GitStub {
     /// The repositories the user let git run in, and where they are to be asked
     var allowed: [GitPermissions.Question] = []
     var policies: [GitPermissions.Policy] = []
+    /// What looking for git anew comes to
+    var isFound = false
     var fetchSucceeds = true
     /// The waits between two looks whether to fetch. With `holdsTurns` each waits here until the test lets
     /// it go; otherwise they wait on the clock, far longer than a test runs.
@@ -271,7 +282,7 @@ final class GitStub {
         switched.append(branch.name)
         tops.append(top.path)
         if holdsSwitch { await switching.wait() }
-        return isElsewhere ? .otherRepository : refusal.map { .refused($0) }
+        return isNotAllowed ? .notAllowed : isElsewhere ? .otherRepository : refusal.map { .refused($0) }
     }
 
     func fetch() -> Bool {
@@ -355,12 +366,14 @@ final class WorkspaceHarness {
         environment.sleep = { _ in await sleeps.wait() }
         environment.readRepository = { repository.read($0, graph: $1) }
         environment.readChanges = { _ in await changes.read() }
-        environment.relocateGit = { false }
+        environment.relocateGit = { git.isFound }
         environment.trash = { try trash.take($0) }
         environment.openInDefaultApp = { try apps.open($0) }
         environment.switchBranch = { _, branch, top in await git.switchBranch(branch, top) }
         environment.switchPause = { _ in await git.patience.wait() }
         environment.allowGit = { git.allowed.append($0) }
+        environment.hasAllowedGit = { !git.allowed.isEmpty }
+        environment.forgetAllowedGit = { git.allowed = [] }
         environment.askBeforeGit = { git.policies.append($0) }
         environment.fetch = { _ in git.fetch() }
         environment.fetchPause = { await git.pause($0) }
@@ -1261,6 +1274,13 @@ final class WorkspaceHarness {
         h.type("y", in: tab)
         #expect(h.workspace.save(tab))
         #expect(try h.dir.read("a.txt") == "yxmain\n")
+
+        // The same when something has come up that the user has to be asked about first
+        h.workspace.saveAll()
+        h.git.holdsSwitch = false
+        h.git.isNotAllowed = true
+        h.workspace.switchBranch(Branch(name: "other", isRemote: false), drawnFor: h.dir.url)
+        try await drain { h.prompts.problems.last == .gitNotAllowedAtSwitch(branch: "other") }
     }
 
     /// The save waits for git, so the disk does not hold yet what another app was to be shown
@@ -3365,7 +3385,7 @@ final class WorkspaceHarness {
 
         h.repository.question = nil
         h.workspace.allowGit(question)
-        #expect(h.git.allowed == [question])
+        try await drain { h.git.allowed == [question] }
         try await drain { h.workspace.git.isRepository && h.index.asked == ["a.txt", "a.txt"] }
         #expect(h.workspace.git.question == nil)
 
@@ -3375,6 +3395,51 @@ final class WorkspaceHarness {
         h.workspace.settings.askBeforeGit = .always
         #expect(h.git.policies == [.unusual, .always])
         try await drain { h.repository.count == reads + 1 }
+
+        // What was allowed can be taken back, for all at once
+        #expect(h.windows.hasAllowedGit)
+        h.repository.question = question
+        h.windows.forgetAllowedGit()
+        #expect(h.git.allowed.isEmpty && !h.windows.hasAllowedGit)
+        try await drain { h.workspace.git.question == question }
+    }
+
+    /// With git other files are searched than without (not those that git ignores): what was found under the other rule
+    /// goes, whatever panel is on screen by then
+    @Test func whatWasFoundBeforeGitWasAllowedIsLookedForAgain() async throws {
+        let h = try Harness()
+        let search = h.workspace.search
+        var runs = 0
+        search.sleep = { _ in }
+        search.run = { _, _, _, _ in
+            runs += 1
+            var outcome = ProjectSearch.Outcome()
+            outcome.skipped = runs // to know it by
+            return outcome
+        }
+        h.workspace.perform(.showSearch)
+        search.query = "needle"
+        try await drain { search.skippedLargeFiles == 1 }
+        h.workspace.perform(.showSourceControl)
+        h.workspace.gitPermissionsChanged()
+        #expect(search.skippedLargeFiles == 0 && search.query == "needle")
+        try await drain { search.skippedLargeFiles == 2 }
+
+        // The same when git was not there and has been installed since
+        h.repository.isMissing = true
+        h.workspace.git.refresh()
+        try await drain { !h.workspace.git.gitAvailable }
+        h.workspace.appBecameActive()
+        await drain()
+        #expect(runs == 2)
+        h.git.isFound = true
+        h.workspace.appBecameActive()
+        try await drain { search.skippedLargeFiles == 3 }
+
+        // And in a project that is behind
+        h.workspace.goBehind()
+        h.workspace.gitPermissionsChanged()
+        try await drain { search.skippedLargeFiles == 4 }
     }
 
     /// The app goes out to the remote by itself only when the user turned that on

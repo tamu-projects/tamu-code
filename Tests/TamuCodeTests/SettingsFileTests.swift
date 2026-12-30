@@ -310,7 +310,8 @@ import TamuCore
 
         // The same while the app was not running
         settings.language = .en
-        #expect(AppSettings.preferredLanguages(defaults: h.scratch.defaults) != ["en"])
+        // The test process has none of its own: this is the system's list, which can be the same as what was pinned
+        #expect(AppSettings.preferredLanguages(defaults: h.scratch.defaults) == Locale.preferredLanguages)
         try h.dir.file("settings.json", "{}")
         #expect(h.settings(fallback: .ja).language == .ja && pinned() == nil)
 

@@ -35,7 +35,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case changes, noChanges, loading, diffEmpty, diffFailed, diffTruncated
     // When Git is unavailable
     case gitMissing, gitMissingDetail, checkAgain
-    case gitAskTitle, gitAskUnusual, gitAskAlways, gitAskAdvice, allowGit
+    case gitAskTitle, gitAskUnusual, gitAskAlways, gitAskAdvice, allowGit, gitUnreadable
     case theme, language, fontSize, indentGuides, zoomIn, zoomOut, resetZoom
     // Settings: which files wrap their long lines
     case lineWrap, lineWrapText, lineWrapAlways, lineWrapNever
@@ -54,11 +54,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case noDefaultAppTitle, noDefaultAppMessage
     // Git: the menu of a commit, the branches, the note on the current line, fetching
     case copyCommitHash, copyShortHash, copyCommitSubject, branchesWithCommit, tags, switchToBranch
-    case branches, remoteBranches, unsavedBeforeSwitchTitle, unsavedBeforeSwitchMessage, branchSwitchFailed
+    case branches, remoteBranches, unsavedBeforeSwitchTitle, unsavedBeforeSwitchMessage, branchSwitchFailed, branchMayBeSwitched, branchNotSwitched
     case unsavedInProjectBeforeSwitchTitle
-    case switchRepositoryTitle, switchRepositoryMessage, switchRepository, otherRepositoryAtSwitch
+    case switchRepositoryTitle, switchRepositoryMessage, switchRepository, otherRepositoryAtSwitch, gitNotAllowedAtSwitch
     case saveDuringSwitchTitle, saveDuringSwitchMessage, saveNow, saveAfterSwitch
-    case askBeforeGit, askBeforeGitUnusual, askBeforeGitAlways, askBeforeGitNever, askBeforeGitHint
+    case askBeforeGit, askBeforeGitUnusual, askBeforeGitAlways, askBeforeGitNever, askBeforeGitHint, allowedGit, forgetAllowedGit
     case blameUncommitted, gitSettings, lineBlame, autoFetch, autoFetchHint, changedFilesCount
     // Settings: the file they are kept in
     case settingsFileHint, settingsFileUnreadable
@@ -105,18 +105,20 @@ package enum L10n {
             .changes: "Changes", .noChanges: "No changes", .loading: "Loading…",
             .diffEmpty: "No differences", .diffFailed: "The diff could not be read",
             .diffTruncated: "The diff is long. The rest is not shown.",
-            .gitMissing: "Git isn’t installed",
-            .gitMissingDetail: "The commit graph and change markers need Git. Install Apple’s Command Line Developer Tools, which include Git.",
+            .gitMissing: "No usable Git was found",
+            .gitMissingDetail: "The commit graph and change markers need Git 2.45.1 or later. Install or update Apple’s Command Line Developer Tools, which include Git.",
             .checkAgain: "Check Again",
             .gitAskTitle: "Git is off in this repository",
             .gitAskUnusual: "It has settings, hooks or links of its own that could run commands on this Mac or change files outside it:",
             .gitAskAlways: "The settings of a repository can run commands on this Mac.",
-            .gitAskAdvice: "Allow Git only if you trust where the folder came from. Files can be viewed and edited either way.",
+            .gitAskAdvice: "Allow Git only if you trust where the folder came from. It then stays allowed in this repository, whatever its settings become; you can take that back in the settings. Files can be viewed and edited either way.",
             .allowGit: "Allow Git",
+            .gitUnreadable: "Git is off here, because the settings or files of the repository could not be checked.",
             .askBeforeGit: "Ask before using Git in a repository",
             .askBeforeGitUnusual: "If its settings could run commands", .askBeforeGitAlways: "The first time",
             .askBeforeGitNever: "Never",
             .askBeforeGitHint: "A folder from somebody else can bring Git settings that run commands as soon as it is opened. With “Never”, they run without a question.",
+            .allowedGit: "Repositories you have allowed", .forgetAllowedGit: "Revoke All",
             .theme: "Color Theme", .language: "Language", .fontSize: "Font Size",
             .indentGuides: "Show indentation guides",
             .lineWrap: "Wrap long lines", .lineWrapText: "In Markdown and plain text", .lineWrapAlways: "In every file",
@@ -158,10 +160,13 @@ package enum L10n {
             .unsavedInProjectBeforeSwitchTitle: "Save your changes in the project “%2$@” before switching to “%1$@”.",
             .unsavedBeforeSwitchMessage: "Switching changes the files on disk, and git does not know of edits that are only in the editor. Nothing was switched.",
             .branchSwitchFailed: "Git reported an error while switching to “%@”.",
+            .branchMayBeSwitched: "The branch may have been switched all the same. The bar at the bottom of the window shows the current one.",
             .switchRepositoryTitle: "Switch all of “%1$@” to “%2$@”?",
             .switchRepositoryMessage: "The open folder is only a part of this repository. Files outside the folder change too.",
             .switchRepository: "Switch",
-            .otherRepositoryAtSwitch: "The repository the open folder belongs to has changed. Nothing was switched.",
+            .branchNotSwitched: "“%@” was not switched to.",
+            .otherRepositoryAtSwitch: "The repository the open folder belongs to has changed.",
+            .gitNotAllowedAtSwitch: "Something in the repository has to be checked first. The Source Control panel says what it is.",
             .saveDuringSwitchTitle: "git is still switching to “%@”.",
             .saveDuringSwitchMessage: "If you save now and git writes the same file afterwards, what you saved is lost. If you save when git is done, a tab you were closing stays open.",
             .saveNow: "Save Now", .saveAfterSwitch: "Save When Done",
@@ -232,18 +237,20 @@ package enum L10n {
             .changes: "変更", .noChanges: "変更はありません", .loading: "読み込み中…",
             .diffEmpty: "差分はありません", .diffFailed: "差分を取得できませんでした",
             .diffTruncated: "差分が長いため、続きは表示していません。",
-            .gitMissing: "Git がインストールされていません",
-            .gitMissingDetail: "コミットグラフと変更マーカーには Git が必要です。Git を含む Apple のコマンドライン デベロッパツールをインストールしてください。",
+            .gitMissing: "使える Git が見つかりません",
+            .gitMissingDetail: "コミットグラフと変更マーカーには、Git 2.45.1 以降が必要です。Git を含む Apple のコマンドライン デベロッパツールを、インストールするか更新してください。",
             .checkAgain: "再確認",
             .gitAskTitle: "このリポジトリでは Git を止めています",
             .gitAskUnusual: "コマンドを実行したり、外のファイルを書き換えたりしうる設定・フック・リンクが、リポジトリの中にあります。",
             .gitAskAlways: "リポジトリの設定は、この Mac でコマンドを実行できます。",
-            .gitAskAdvice: "フォルダーの入手元を信頼できるときだけ、許可してください。許可しなくても、ファイルの閲覧と編集はできます。",
+            .gitAskAdvice: "フォルダーの入手元を信頼できるときだけ、許可してください。許可はこのリポジトリに残り、後から変わった設定にも及びます。取り消しは、アプリの設定からできます。許可しなくても、ファイルの閲覧と編集はできます。",
+            .gitUnreadable: "リポジトリの設定かファイルを確認できなかったため、Git を止めています。",
             .allowGit: "Git を許可",
             .askBeforeGit: "リポジトリで Git を使う前の確認",
             .askBeforeGitUnusual: "コマンドを実行しうる設定があるとき", .askBeforeGitAlways: "初めて開くとき",
             .askBeforeGitNever: "確認しない",
             .askBeforeGitHint: "ほかの人から受け取ったフォルダーには、開いただけでコマンドを実行する Git の設定が入っていることがあります。「確認しない」にすると、それも確認なしで実行されます。",
+            .allowedGit: "許可したリポジトリ", .forgetAllowedGit: "すべて取り消す",
             .theme: "カラーテーマ", .language: "言語", .fontSize: "フォントサイズ",
             .indentGuides: "インデントのガイド線を表示する",
             .lineWrap: "長い行の折り返し", .lineWrapText: "Markdown とプレーンテキストだけ", .lineWrapAlways: "すべてのファイル",
@@ -285,10 +292,13 @@ package enum L10n {
             .unsavedInProjectBeforeSwitchTitle: "“%1$@” に切り替える前に、プロジェクト “%2$@” の変更を保存してください。",
             .unsavedBeforeSwitchMessage: "切り替えるとディスク上のファイルが変わりますが、git はエディタの中だけにある編集を知りません。切り替えは行っていません。",
             .branchSwitchFailed: "“%@” への切り替えで、Git がエラーを返しました。",
+            .branchMayBeSwitched: "すでに切り替わっている可能性があります。現在のブランチは、ウィンドウの下端で確認してください。",
             .switchRepositoryTitle: "“%1$@” 全体を “%2$@” に切り替えますか？",
             .switchRepositoryMessage: "開いているフォルダーは、このリポジトリの一部です。フォルダーの外にあるファイルも変わります。",
             .switchRepository: "切り替える",
-            .otherRepositoryAtSwitch: "開いているフォルダーが属するリポジトリが変わりました。切り替えは行っていません。",
+            .branchNotSwitched: "“%@” には切り替えていません。",
+            .otherRepositoryAtSwitch: "開いているフォルダーが属するリポジトリが変わりました。",
+            .gitNotAllowedAtSwitch: "リポジトリの中に、先に確認が必要なものがあります。内容は「ソース管理」のパネルに出ています。",
             .saveDuringSwitchTitle: "git が “%@” への切り替えを終えていません。",
             .saveDuringSwitchMessage: "今すぐ保存すると、git が後から同じファイルを書き換えたときに、保存した内容が失われます。終わってから保存する場合、閉じようとしたタブは開いたままになります。",
             .saveNow: "今すぐ保存", .saveAfterSwitch: "終わってから保存",

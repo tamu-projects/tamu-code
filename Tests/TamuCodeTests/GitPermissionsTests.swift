@@ -321,6 +321,207 @@ import TamuCore
         #expect(!GitPermissions.isHarmless("extensions.refstorage") && !GitPermissions.isHarmless("extensions.madeup"))
     }
 
+    /// A folder that git can use and nobody can list (it finds the files by their names) can hold a link all the same.
+    /// What could not be looked at to its end is nothing that git is run on.
+    @Test(arguments: [".git", ".git/logs", ".git/logs/refs", ".git/refs", ".git/refs/heads", ".git/info", ".git/objects"], [0o311, 0o444])
+    func whatCannotBeLookedAtKeepsGitFromRunning(_ folder: String, _ mode: Int) throws {
+        let repo = try TestRepo(isAllowed: false)
+        try repo.dir.file("a.txt", "one\n")
+        try repo.commit("first")
+        try repo.git("branch", "other")
+        let permissions = GitPermissions()
+        #expect(permissions.answer(for: repo.url) == .allowed)
+        func setMode(_ mode: Int) throws {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: repo.dir.path(folder).path)
+        }
+        try setMode(mode)
+        defer { try? setMode(0o755) }
+        #expect(GitPermissions().answer(for: repo.url) == .unreadable)
+        #expect(permissions.answer(for: repo.url, isChanging: true) == .unreadable)
+        try setMode(0o755)
+        #expect(permissions.answer(for: repo.url, isChanging: true) == .allowed)
+    }
+
+    /// The link is in a folder that cannot be listed, as an archive can bring it
+    @Test func aLinkInAFolderThatCannotBeListedIsNotWrittenThrough() throws {
+        let repo = try TestRepo(isAllowed: false), mine = try TempDir()
+        try repo.dir.file("a.txt", "one\n")
+        try repo.commit("first")
+        try repo.git("branch", "other")
+        let file = try mine.file("mine.txt", "mine\n"), logs = repo.dir.path(".git/logs").path
+        try repo.dir.link(".git/logs/HEAD", to: file.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o311], ofItemAtPath: logs)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: logs) }
+        #expect(throws: GitClient.Failure.self) { try GitBranches.switchTo(Branch(name: "other", isRemote: false), in: repo.url) }
+        #expect(try mine.read("mine.txt") == "mine\n")
+        // That is said, and not that there is no repository
+        let snapshot = GitGraphModel.Snapshot.read(repo.url)
+        #expect(snapshot.isUnreadable && !snapshot.isRepository && snapshot.question == nil)
+    }
+
+    /// Before git changes a repository, it is looked at again: a link leaves no sign in what is watched
+    @Test func aLinkThatComesLaterIsNotWrittenThrough() throws {
+        let origin = try TestRepo(), repo = try TestRepo(isAllowed: false), mine = try TempDir()
+        for one in [origin, repo] {
+            try one.dir.file("a.txt", "one\n")
+            try one.commit("first")
+        }
+        try repo.git("branch", "other")
+        try repo.git("remote", "add", "origin", origin.url.path)
+        #expect(GitGraphModel.Snapshot.read(repo.url).currentBranch == "main")
+        let file = try mine.file("mine.txt", "mine\n")
+        let log = try repo.dir.read(".git/logs/HEAD")
+        try repo.dir.link(".git/logs/HEAD", to: file.path)
+        let failure = #expect(throws: GitClient.Failure.self) { try GitBranches.switchTo(Branch(name: "other", isRemote: false), in: repo.url) }
+        // What the user is told tells this from a switch that git gave up
+        #expect(failure?.isRefusal == true)
+        #expect(GitGraphModel.Snapshot.read(repo.url).question?.reasons == [".git/logs/HEAD -> " + file.path])
+
+        // Gone again, there is nothing to ask about any more
+        try FileManager.default.removeItem(at: repo.dir.path(".git/logs/HEAD"))
+        try repo.dir.file(".git/logs/HEAD", log)
+        #expect(GitGraphModel.Snapshot.read(repo.url).currentBranch == "main")
+        try repo.dir.link(".git/FETCH_HEAD", to: file.path)
+        #expect(throws: GitClient.Failure.self) { try GitBranches.fetch(in: repo.url, timeout: 10) }
+        #expect(try mine.read("mine.txt") == "mine\n")
+        try FileManager.default.removeItem(at: repo.dir.path(".git/FETCH_HEAD"))
+        #expect(try GitBranches.fetch(in: repo.url, timeout: 10))
+        try GitBranches.switchTo(Branch(name: "other", isRemote: false), in: repo.url)
+        #expect(GitClient.currentBranch(repo.url) == "other")
+    }
+
+    /// Not only where one would look: APFS takes `LOGS` for `logs`, and git tidies up in places of its own
+    @Test func aLinkIsAskedAboutWhereverItIs() throws {
+        let mine = try TempDir()
+        func reasons(_ prepare: (TestRepo) throws -> Void) throws -> [String]? {
+            let repo = try TestRepo(isAllowed: false)
+            try repo.dir.file("a.txt", "one\n")
+            try repo.commit("first")
+            try repo.git("worktree", "add", "-q", "-b", "other", repo.dir.path("tree").path)
+            #expect(GitPermissions().answer(for: repo.url) == .allowed)
+            try prepare(repo)
+            return if case .asks(let question) = GitPermissions().answer(for: repo.url) { question.reasons } else { nil }
+        }
+        for name in ["worktrees/x", "worktrees/tree/logs/HEAD", "objects/info/commit-graphs", "objects/info/commit-graphs/commit-graph-chain",
+                     "objects/ab", "objects/pack", "rr-cache", "madeup/below/it", "modules", "hooks"] {
+            #expect(try reasons {
+                try $0.dir.folder((".git/" + name as NSString).deletingLastPathComponent)
+                try $0.dir.link(".git/" + name, to: mine.url.path)
+            } == [".git/\(name) -> \(mine.url.path)"], "\(name)")
+        }
+        for name in ["LOGS", "log\u{17F}"] {
+            #expect(try reasons {
+                try FileManager.default.moveItem(at: $0.dir.path(".git/logs"), to: $0.dir.path(".git/moved"))
+                try FileManager.default.moveItem(at: $0.dir.path(".git/moved"), to: $0.dir.path(".git/" + name))
+                try $0.dir.link(".git/\(name)/HEAD", to: mine.url.path)
+            } == [".git/\(name)/HEAD -> \(mine.url.path)"], "\(name)")
+        }
+
+        // The second work tree, whose git directory names the first one's in another way
+        let repo = try TestRepo(isAllowed: false)
+        try repo.dir.file("a.txt", "one\n")
+        try repo.commit("first")
+        try repo.git("worktree", "add", "-q", "-b", "other", repo.dir.path("tree").path)
+        #expect(GitPermissions().answer(for: repo.dir.path("tree")) == .allowed)
+        try repo.dir.file(".git/worktrees/tree/commondir", "../../../.GIT\n")
+        try repo.dir.link(".git/worktrees/tree/logs/HEAD", to: mine.url.path)
+        #expect(GitPermissions().answer(for: repo.dir.path("tree")) != .allowed)
+    }
+
+    /// git tidies up after a fetch, also one that it makes itself for a switch: it takes away what it holds for the rest
+    /// of a work tree, and writes files about the commits. That is for the git that the user runs.
+    @Test func gitDoesNotTidyUp() throws {
+        let origin = try TestRepo(), repo = try TestRepo(), mine = try TempDir()
+        try origin.dir.file("a.txt", "one\n")
+        try origin.commit("first")
+        for n in 1...3 {
+            try repo.dir.file("a.txt", "\(n)\n")
+            try repo.commit("\(n)")
+            try repo.git("repack", "-q", "-d")
+        }
+        try repo.git("remote", "add", "origin", origin.url.path)
+        for (name, value) in [("gc.autoPackLimit", "1"), ("gc.autoDetach", "false"), ("maintenance.autoDetach", "false"),
+                              ("maintenance.auto", "true"), ("fetch.writeCommitGraph", "true")] { try repo.git("config", name, value) }
+        try mine.file("mine.txt", "mine\n")
+        try repo.dir.folder(".git/worktrees")
+        try repo.dir.link(".git/worktrees/x", to: mine.url.path)
+        let packs = try repo.dir.entries(".git/objects/pack")
+        #expect(try GitBranches.fetch(in: repo.url, timeout: 30))
+        #expect(try mine.entries() == ["mine.txt"])
+        #expect(try repo.dir.entries(".git/objects/pack") == packs)
+        #expect(try !repo.dir.entries(".git/objects/info").contains { $0.hasPrefix("commit-graph") })
+    }
+
+    /// A folder whose `.git` leads to a repository that the user has allowed is not that repository: its settings name
+    /// commands by where they are in the folder (`core.hooksPath = .husky`)
+    @Test func whatIsAllowedIsNotForAFolderThatOnlyLeadsThere() throws {
+        let mine = try TestRepo(isAllowed: false), foreign = try TempDir(), permissions = GitPermissions()
+        try mine.git("config", "core.hooksPath", ".hooks")
+        guard case .asks(let question) = permissions.answer(for: mine.url) else {
+            Issue.record("nothing was asked")
+            return
+        }
+        permissions.allow(question)
+        #expect(permissions.answer(for: mine.url) == .allowed)
+        try foreign.file(".git", "gitdir: \(mine.dir.path(".git").path)\n")
+        guard case .asks(let other) = permissions.answer(for: foreign.url) else {
+            Issue.record("allowed as well")
+            return
+        }
+        #expect(other.reasons == ["core.hookspath", ".git -> " + mine.dir.path(".git").path])
+        permissions.allow(other)
+        #expect(permissions.answer(for: foreign.url) == .allowed)
+    }
+
+    /// A pipe in the place of a file: git would wait for somebody to write to it
+    @Test func aRepositoryThatGivesNoAnswerIsNotWaitedForForEver() throws {
+        let repo = try TestRepo(isAllowed: false)
+        try FileManager.default.removeItem(at: repo.dir.path(".git/config"))
+        #expect(mkfifo(repo.dir.path(".git/config").path, 0o644) == 0)
+        #expect(GitPermissions(patience: 0.5).answer(for: repo.url) == .unreadable)
+    }
+
+    /// The user allows what they were shown
+    @Test func whatHasChangedSinceItWasShownIsAskedAboutAgain() throws {
+        let foreign = try Foreign(), permissions = GitPermissions(), url = foreign.repo.url
+        try foreign.set("core.fsmonitor")
+        guard case .asks(let shown) = permissions.answer(for: url) else {
+            Issue.record("nothing was asked")
+            return
+        }
+        try foreign.hook("post-checkout")
+        permissions.allow(shown)
+        guard case .asks(let now) = permissions.answer(for: url) else {
+            Issue.record("allowed unseen")
+            return
+        }
+        #expect(now.reasons == ["core.fsmonitor", "hooks/post-checkout"])
+        permissions.allow(now)
+        #expect(permissions.answer(for: url) == .allowed)
+        // From then on it is the repository that is trusted, whatever comes
+        try foreign.set("core.sshCommand")
+        #expect(permissions.answer(for: url) == .allowed)
+    }
+
+    @Test func whatIsAllowedCanBeTakenBack() throws {
+        let foreign = try Foreign(), scratch = try ScratchDefaults(), url = foreign.repo.url
+        try foreign.set("core.fsmonitor")
+        let permissions = GitPermissions()
+        permissions.keep(in: scratch.defaults)
+        #expect(!permissions.hasAllowed)
+        guard case .asks(let question) = permissions.answer(for: url) else {
+            Issue.record("nothing was asked")
+            return
+        }
+        permissions.allow(question)
+        #expect(permissions.hasAllowed && permissions.answer(for: url) == .allowed)
+        permissions.forgetAllowed()
+        #expect(!permissions.hasAllowed && permissions.answer(for: url) == .asks(question))
+        let next = GitPermissions()
+        next.keep(in: scratch.defaults)
+        #expect(!next.hasAllowed && next.answer(for: url) == .asks(question))
+    }
+
     @Test func whatIsAllowedIsKeptAndIsForThatRepositoryAlone() throws {
         let foreign = try Foreign(), scratch = try ScratchDefaults(), url = foreign.repo.url
         try foreign.set("core.fsmonitor")

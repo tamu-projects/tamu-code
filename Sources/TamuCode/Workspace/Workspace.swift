@@ -1226,26 +1226,30 @@ final class Workspace: PaletteHost {
     private func recheckGit() {
         let relocate = environment.relocateGit
         Task { [weak self] in
-            guard await relocate(), let self, self.isFollowing else { return }
-            self.git.refresh()
-            self.palette.invalidateIndex()
-            self.indexChanged(delay: .zero)
+            guard await relocate(), let self else { return }
+            self.gitPermissionsChanged()
         }
     }
 
     /// The user has read what this repository could do, and lets git run in it
     func allowGit(_ question: GitPermissions.Question) {
-        environment.allowGit(question)
-        if let host { host.gitPermissionsChanged() } else { gitPermissionsChanged() }
+        let allow = environment.allowGit, host = host
+        Task { [weak self] in
+            await allow(question)
+            // Also when it was not allowed, because something else is there by now: that is shown then
+            if let host { host.gitPermissionsChanged() } else { self?.gitPermissionsChanged() }
+        }
     }
 
     /// git may be run where it was not, or the other way round: everything that depends on it is read again. A
     /// project behind does this when it is shown again (`catchUp`).
     func gitPermissionsChanged() {
+        // Which files are searched is another matter with git than without. Not left to when the panel is shown: that
+        // does not search again.
+        search.reset(root: rootURL)
         guard isFollowing else { return }
         git.refresh()
         palette.invalidateIndex()
-        searchAgainIfShown()
         indexChanged(delay: .zero)
     }
 
@@ -1354,6 +1358,7 @@ final class Workspace: PaletteHost {
             switch failure {
             case .refused(let reason): self.prompts?.report(.branchSwitchFailed(branch: branch.localName, reason: reason))
             case .otherRepository: self.prompts?.report(.otherRepositoryAtSwitch(branch: branch.localName))
+            case .notAllowed: self.prompts?.report(.gitNotAllowedAtSwitch(branch: branch.localName))
             case nil: break
             }
             // The watchers tell of the changed files and of the git directory; where there is none (a git
