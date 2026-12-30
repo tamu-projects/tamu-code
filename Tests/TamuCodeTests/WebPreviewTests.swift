@@ -372,6 +372,33 @@ import WebKit
         try await show(5000, at: 1000)
     }
 
+    /// The end of a load can be reported when the next one has been asked for already. The page that comes is
+    /// brought to its place all the same. WebKit is not that late every time, so several previews try it at once.
+    @Test(arguments: 1...12) func aPageKeepsItsPlaceWhenTheOneBeforeItEndsLate(_ preview: Int) async throws {
+        let dir = try TempDir(), outside = try TempDir()
+        let viewer = try viewer(dir, outside)
+        defer { viewer.close() }
+        try dir.file("site/late.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+        func show(_ name: String, _ height: Int) {
+            let text = "<p style=\"margin: 0; height: \(height)px\">\(name)</p><img src=\"late.svg\">"
+            viewer.show(.page(html: "<!doctype html><body style=\"margin: 0\">\(text)</body>"), language: .en)
+        }
+        let probe = "[document.readyState, document.body.textContent, Math.round(window.scrollY)].join('|')"
+        show("long", 5000)
+        try await wait(viewer, asking: probe, for: "complete|long|0")
+        try await waitUntilInPlace(viewer)
+        _ = await viewer.evaluate("window.scrollTo(0, 2500); ''")
+        show("short", 100)
+        // The page is there and its picture is not: its end is still to come
+        #expect(try await poll(every: .milliseconds(1), looks: 5000) {
+            await viewer.evaluate("document.body.textContent") == "short"
+        })
+        // Unless it has come meanwhile: then the short page has a place of its own
+        let isLate = !viewer.isInPlace
+        show("next", 5000)
+        try await wait(viewer, asking: probe, for: "complete|next|\(isLate ? 2500 : 0)")
+    }
+
     /// A preview that was closed runs nothing. Its page is gone, not only out of sight: a script that was
     /// allowed must not go on after the preview was thrown away.
     @Test func aClosedPreviewRunsNothing() async throws {

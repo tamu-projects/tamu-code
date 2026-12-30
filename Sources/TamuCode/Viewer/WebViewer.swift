@@ -79,6 +79,9 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
     /// Where that brought it, and with which `generation`: a page that is shorter for a moment, until its pictures
     /// are there, does not go as far. Anywhere else, the user has scrolled since. nil while it is being loaded.
     private var landed: (place: Place, generation: Int)?
+    /// The load that was asked for last, until its page is there. An earlier one can still report its end: that
+    /// says nothing about the page to come.
+    private var loading: WKNavigation?
     var openInBrowser: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     var view: NSView { webView }
@@ -289,7 +292,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
         // A page that is still being loaded has not been brought to its place: where it is says nothing
         guard hasLoaded, let landed else {
             hasLoaded = true
-            webView.load(URLRequest(url: documentURL))
+            loading = webView.load(URLRequest(url: documentURL))
             return
         }
         // Evaluated by the app, so it works in a page whose own scripts are off
@@ -297,7 +300,7 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
             guard let self, self.generation == expected else { return }
             if let now = Place(value), !now.isClose(to: landed.place) { self.place = now }
             self.landed = nil
-            self.webView.load(URLRequest(url: self.documentURL))
+            self.loading = self.webView.load(URLRequest(url: self.documentURL))
         }
     }
 
@@ -323,9 +326,13 @@ final class WebViewer: NSObject, PreviewViewer, WKNavigationDelegate, WKUIDelega
         decisionHandler(decision == .allow ? .allow : .cancel, preferences)
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if navigation === loading { loading = nil }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // It has loaded itself again: WebKit keeps its place
-        guard landed == nil else { return }
+        guard landed == nil, loading == nil else { return }
         let expected = generation
         // The first time there is nowhere to bring it: it is where it went by itself, or the user has scrolled it
         let back = place.map { "window.scrollTo(\($0.x), \($0.y)); " } ?? ""
