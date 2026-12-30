@@ -1,0 +1,247 @@
+# refactor-sweep の設定。内容が変わると、次の実行で確認し直す。
+# コマンドは zsh / bash で 1 行ずつ実行する。DEVELOPER_DIR は CLAUDE.md の「コマンド」と同じ理由で各コマンドに書く。
+
+[commands]
+# テストはカバレッジ付きで流す（付ける・付けないが切り替わると全体を作り直すため、常に付ける）。
+# 同じ実行で JUnit（Swift Testing は .build/sweep/junit-swift-testing.xml）と lcov（Sources/ だけ）を書く。
+test = '''export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; rm -rf .build/sweep && mkdir -p .build/sweep && swift test --enable-code-coverage --xunit-output .build/sweep/junit.xml && B=$(swift build --show-bin-path) && xcrun llvm-cov export -format=lcov -instr-profile="$B/codecov/default.profdata" "$B/TamuCodeTests.xctest/Contents/MacOS/TamuCodeTests" -ignore-filename-regex='(\.build|/Tests)/' > .build/sweep/lcov.info'''
+junit = ".build/sweep"
+test_list = ""
+# 型検査は build に含まれる
+typecheck = ""
+# リポジトリに lint の設定が無い
+lint = ""
+build = '''export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; swift build -c release'''
+# test が書いた lcov から行カバレッジ(%) を出す。test の直後に実行する
+coverage = '''awk -F: '/^LF:/{lf+=$2} /^LH:/{lh+=$2} END{printf "%.2f\n", lh*100/lf}' .build/sweep/lcov.info'''
+coverage_files = ".build/sweep/lcov.info"
+api_surface = ""
+# 依存が無い
+install = ""
+
+[scope]
+include = ["Sources/**", "Tests/**"]
+exclude = []
+public_api = []
+bench = []
+artifacts = [".build/", ".swiftpm/", "dist/"]
+
+[categories]
+# perf: ベンチが無く、軽さの計測（起動・メモリ）はアプリの起動が要るため外す
+# ci: CI が無く、ローカルのテスト時間を縮める候補はテストのファイルの変更が要るため外す
+enabled = ["unused", "types", "reduce", "antipattern", "test-prune", "comments", "docs-drift", "docs-slim"]
+docs = ["README.md", "README.ja.md", "CLAUDE.md", ".claude/rules/*.md", "docs/**/*.md"]
+
+[targets]
+unused = "未使用の宣言（型・関数・プロパティ・ケース・ファイル）を、誤検出を除いてすべて確かめる"
+types = "@unchecked Sendable・assumeIsolated・try! などの逃げ道を、フレームワークが強いるものを除いて 0"
+reduce = "振る舞いを変えずに Sources/ の行数を 30% 削減"
+antipattern = "ホットスポット上位 5 ファイルの構造問題を解消"
+test-prune = "削る基準に当たるテスト（何も確かめていない・実装をなぞっている・重複・過去）を残らず見つける"
+comments = "削除の基準に当たるコメントを残らず見つける"
+docs-drift = "README・CLAUDE.md・.claude/rules・docs/ とコードの食い違いを 0"
+docs-slim = "CLAUDE.md・.claude/rules・README の削除の基準に当たる行を残らず見つける"
+
+[adopt]
+reduce_min_net_lines = 10
+dedupe_min_sites = 3
+axis_min_changes = 3
+antipattern_max_growth = 0.2
+coverage_max_drop = 0.5
+prune_file_coverage_max_drop = 0.0
+
+# test-prune で削る候補にしないテスト
+# - FuzzyMatcherTests.swift: .claude/rules（core.md と tests.md）が FuzzyMatcherEquivalenceTests と参照実装を残すよう求めている
+# - DocumentFileTests・FileReplacerTests: ファイルへの書き込みの唯一の経路（データが消える・壊れる）
+# - protect_id_patterns: docs/hardening-scope.md が名指しするスイートとテスト（すべて）、Web プレビューとファイルを開く経路の安全の判定
+#   hardening-scope.md にテストの名前を足したら、ここにも足す
+# - noSymbolIsUsedAgainstApplesRestrictions: .claude/rules/app.md が SF Symbols の制限を守る確かめとして名指ししている
+[prune]
+protect_globs = [
+  "Tests/TamuCodeTests/FuzzyMatcherTests.swift",
+  "Tests/TamuCodeTests/DocumentFileTests.swift",
+  "Tests/TamuCodeTests/FileReplacerTests.swift",
+]
+protect_id_patterns = [
+  '\.FuzzyMatcherEquivalenceTests::',
+  '\.DocumentTests::',
+  '\.WorkspaceUnsavedTests::',
+  '\.WorkspaceSaveTests::',
+  '\.LineEndingInputTests::',
+  '\.WebPreviewPolicyTests::',
+  '\.PreviewAddressTests::',
+  '\.FileAccessTests::',
+  '::newSearchStopsTheRunningOneAndDropsItsResult\(',
+  '::documentOutsideTheFolderIsWatchedOnItsOwn\(',
+  '::switchingTabsKeepsTheViewerOfEach\(',
+  '::viewersAreToldWhenTheirTabGoesAwayAndNotBefore\(',
+  '::theEditorTakesTheKeyboardWhenItComesOnScreenAndNobodyHasIt\(',
+  '::textCommandsNeedTheEditorsFocus\(',
+  '::aBareModelOfAnySizeIsBroughtToTheSameSizeAndDrawn\(',
+  '::aFileOverTheLimitIsNotRead\(',
+  '::aFileThatIsNotTextHasNoPreview\(',
+  '::aModelThatArrivesAfterTheViewerWasClosedIsDropped\(',
+  '::aNodeScaledVerySmallOrFlatKeepsItsTransform\(',
+  '::aPageOpenedOnItsOwnShowsWithTheFilesNextToIt\(',
+  '::aPreviewOfAnOlderTextIsDropped\(',
+  '::aTabThatStopsShowingItsViewerLosesIt\(',
+  '::aTableThatWasCutSaysSoInTheUsersLanguage\(',
+  '::everyFormatOfTheFirstVersionIsReadCenteredAndDrawn\(',
+  '::htmlInTheMarkdownComesOutAsText\(',
+  '::keysAreLeftAloneWhenTheirCommandCannotRun\(',
+  '::linksThatAreNotPlacesAreLeftAsText\(',
+  '::nothingIsMadeUntilTheTabShowsThePreview\(',
+  '::onlyATransformThatIsAllZeroCountsAsCollapsed\(',
+  '::previewCommandsSwitchWhatATextFileShows\(',
+  '::rowsBeyondTheLimitAreLeftOutAndSaidSo\(',
+  '::scriptsAreAllowedPerPreviewUnlessTheSettingsSayOtherwise\(',
+  '::snapshotOfThePreviousFolderIsDropped\(',
+  '::switchingTheFolderDropsResultsAndSearchesThere\(',
+  '::theEditorDoesNotTakeTheKeyboardFromAnotherView\(',
+  '::theEditorTakesTheKeyboardWhenTheViewThatHadItLeavesInTheSameUpdate\(',
+  '::thePreviewFollowsAReloadFromDisk\(',
+  '::thePreviewFollowsTypingOnceItHasPaused\(',
+  '::thePreviewKeepsFollowingWhenTheEditorShowsAnotherDocument\(',
+  '\.TreeEditHoldTests::',
+  '::aBranchIsNotSwitchedWhileThereAreUnsavedEdits\(',
+  '::aCallThatTakesTooLongIsEnded\(',
+  '::aChangeMadeToTheFileFromOutsideIsTakenInAndNotWrittenBack\(',
+  '::aDraggedEntryMovesIntoTheFolderAndItsTabsFollow\(',
+  '::aFetchWhoseConnectionHangsIsEnded\(',
+  '::aFileMadeBeforeTheFirstLaunchStillTakesInTheOldSettings\(',
+  '::aFileThatCannotBeReadIsNotWrittenOver\(',
+  '::aFileThatCannotBeReadKeepsWhatIsSetAndIsNotWrittenOver\(',
+  '::aFileThatCannotBeWrittenLeavesTheUserDefaultsAsTheyAre\(',
+  '::aFirstLaunchWritesTheDefaultsSoThatTheKeysCanBeSeen\(',
+  '::aFolderThatIsNoRepositoryIsNotAskedForItsChanges\(',
+  '::aLateRequestOfAnEarlierFieldLeavesTheNameThatIsTypedNow\(',
+  '::aLinkIsChangedItselfAndTheFileItPointsToStays\(',
+  '::aLinkIsRenamedItselfNotWhatItPointsTo\(',
+  '::aMoveThatCannotBeMadeChangesNothing\(',
+  '::aNameCanChangeItsCaseOnly\(',
+  '::aNameIsNeverReadAsAPattern\(',
+  '::aNameIsOneEntryOfAFolder\(',
+  '::aNameUsedBecauseTheFieldLostTheKeyboardLeavesTheKeyboardWhereItWent\(',
+  '::aNewEntryOrAnIgnoreFileReadsTheRepositoryAgain\(',
+  '::aNewSetReplacesTheOneBeforeAndLeavesTheUsersOwnChoices\(',
+  '::aRenameThatFailsLeavesTheTabsOpen\(',
+  '::aSavedFileReadsTheListOfChangesAloneForTheCountOnTheIcon\(',
+  '::aShortcutIsWrittenAndReadAsText\(',
+  '::aStashIsNoBranch\(',
+  '::aSwitchThatEndsAfterTheFolderWasChangedSaysNothing\(',
+  '::aSwitchThatWouldOverwriteChangesIsRefusedAndChangesNothing\(',
+  '::aValueThatIsNotASettingIsTheDefault\(',
+  '::aWriteChangesTheKeysItIsGivenAndKeepsTheRest\(',
+  '::anIconThemeOfVSCodeIsReadAsASet\(',
+  '::anIgnoredFolderIsNamedAloneAndIgnoredFilesOneByOne\(',
+  '::anImageNoLongerNamedIsDeletedAndOneStillNamedStays\(',
+  '::anImageThatCannotBeDrawnLeavesTheAppsOwnIcon\(',
+  '::anIndexThatCannotBeReadCountsAsEmptyAndDeletesNothing\(',
+  '::changesThatComeWhileTheListIsReadAreAnsweredByOneMoreRead\(',
+  '::closingIsRefusedAndReportedInstead\(',
+  '::fetchingBringsWhatTheRemoteHasAndLeavesTheWorkTreeAlone\(',
+  '::givingUpOrTypingNothingChangesNothing\(',
+  '::listingAndBlamingLeaveTheIndexAlone\(',
+  '::makingNeverReplacesWhatIsThere\(',
+  '::manyRemoteBranchesDoNotPushOutTheRepositorysOwn\(',
+  '::movingAsksAboutUnsavedEditsAndCancelChangesNothing\(',
+  '::movingNeverReplacesAndNeverGoesIntoItself\(',
+  '::noSymbolIsUsedAgainstApplesRestrictions\(',
+  '::nothingIsChangedWhileTheIndexCannotBeRead\(',
+  '::nothingIsFetchedUntilTheUserTurnsItOn\(',
+  '::nothingOutsideTheOpenFolderIsChanged\(',
+  '::onlyAPlainTrueOpensThePreviewsToTheNetwork\(',
+  '::onlyNamesTheStoreGaveAreReadBack\(',
+  '::pathsAreCountedFromTheTopOfTheRepositoryWhateverFolderIsOpen\(',
+  '::readingTheChangesLeavesTheIndexAlone\(',
+  '::renamingAsksAboutUnsavedEditsAndCancelChangesNothing\(',
+  '::renamingNeverReplacesWhatIsThere\(',
+  '::switchingToARemotesBranchMakesOneOfItsOwnThatFollowsIt\(',
+  '::theBranchesThatHaveACommitAreFoundInTheList\(',
+  '::theDiffBelongsToTheFolderItWasOpenedIn\(',
+  '::theDiffStandsInFrontOfTheActiveTabAndCommandsDoNotReachBehindIt\(',
+  '::theGuardComesBackAfterTheDelegateWasSetAgain\(',
+  '::theImageIsCopiedSoTheChosenFileCanGoAway\(',
+  '::theListOfTheReadThatStartedLastIsShown\(',
+  '::theSettingsOfTheUserDefaultsMoveIntoTheFileOnce\(',
+  '::theShortcutsAreInTheFileAsText\(',
+  '::theTabsOfARenamedFileFollowItInTheirPlaces\(',
+  '::theTabsOfFilesInARenamedFolderFollowIt\(',
+  '::theUsersOwnChoiceComesBeforeTheSetAtEachStep\(',
+  '::theWatcherOfTheFolderTellsWhenTheFileIsReplaced\(',
+  '::throwingAwayAsksAboutUnsavedEditsAndCancelKeepsTheFile\(',
+  '::whatComesAndGoesInsideAnIgnoredFolderDoesNotReadTheRepositoryAgain\(',
+  '::whatGitRefusesIsReportedAndOneSwitchRunsAtATime\(',
+  '::whatIsNotAnImageOrHasNoUsableNameIsRefusedAndChangesNothing\(',
+  '::whatWasPickedUpInTheTreeIsPutDownOnce\(',
+  '::whenTheTrashFailsTheFileAndItsTabStay\(',
+  '::withAFileTheSettingsAreKeptInItAndNowhereElse\(',
+]
+requirement_id_pattern = ""
+
+[limits]
+max_candidates = 30
+max_attempts = 3
+max_attempts_after_success = 1
+max_minutes_per_candidate = 30
+max_total_minutes = 240
+
+# 未使用は periphery（brew。2026-12-11 の確認で取得を承認）。重複・複雑度は grep とコードの通読で調べる
+# periphery は既定のビルドシステムの索引を読めないので、従来のビルドシステムで .build/periphery に別にビルドする
+[tools]
+unused = '''export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; swift build --build-tests --build-system native --scratch-path .build/periphery -q && periphery scan --skip-build --index-store-path .build/periphery/debug/index/store --relative-results --format xcode --disable-update-check --quiet'''
+duplication = ""
+complexity = ""
+cycles = ""
+mutation = ""
+
+# 既定のパターンは Swift を想定していないので補う
+[guard]
+# 既定の test_globs は小文字の tests/ だけで、Tests/ に当たらない
+test_globs_extra = ["Tests/**"]
+# Package.swift は guard のマニフェストの規則に無い（依存やターゲットの変更が見えない）
+protected_globs_extra = ["Package.swift", "scripts/**", "design/**"]
+# Swift Testing の無効化。withKnownIssue の中の失敗は JUnit で合格に見える
+skip_patterns_extra = [
+  '\.disabled\s*\(',
+  '\.enabled\s*\(\s*if\s*:',
+  '\bwithKnownIssue\b',
+  '\bXCTSkip\w*',
+]
+ci_env_patterns_extra = ['environment\s*\[\s*"CI"\s*\]']
+suppression_patterns_extra = ['swiftlint:disable', 'swift-format-ignore']
+file_suppression_patterns_extra = ['swiftlint:disable\s+all', 'swift-format-ignore-file']
+# 置き換え。既定の `: any` は Swift の存在型（any Protocol）に、`: Any` は AppKit の override の署名に当たる
+type_escape_patterns = [
+  '\bas!',
+  '\btry!',
+  '@unchecked\s+Sendable',
+  'nonisolated\s*\(\s*unsafe\s*\)',
+  '@preconcurrency',
+  '\bassumeIsolated\b',
+  '\bunsafeBitCast\b',
+  '\bas\s+Any\b',
+]
+concurrency_patterns_extra = [
+  '\bTask(\.detached)?\s*[({]',
+  '\bDispatchQueue\b',
+  '\bDispatchGroup\b',
+  '\basync\s+let\b',
+  '\bwith(Throwing)?(Discarding)?TaskGroup\b',
+  '\bThread\s*\(',
+  '\bProcess\s*\(',
+  '\bOperationQueue\b',
+  '\bconcurrentPerform\b',
+]
+cache_patterns_extra = [
+  '\bNSCache\b',
+  '(?i)\b\w*(cache|memo)\w*\s*(:[^=\n]*)?=\s*\[\s*:?\s*\]',
+  '(?i)\b\w*(cache|memo)\w*\s*(:[^=\n]*)?=\s*(\[[^\]\n]*\]|Set<[^>\n]*>|Dictionary<[^>\n]*>)\(\)',
+]
+assert_patterns_extra = ['#require\s*\(', '\bIssue\.record\s*\(']
+test_weaken_patterns_extra = [
+  '#expect\s*\(\s*Bool\s*\(\s*true\s*\)\s*\)',
+  '#expect\s*\(\s*([\w.]+)\s*==\s*\1\s*\)',
+]
+# Xcode の移動用の見出し（MARK:）は消さない
+directive_patterns_extra = ['\bMARK:', 'swiftlint:', 'swift-format-ignore']

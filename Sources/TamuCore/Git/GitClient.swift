@@ -1,0 +1,226 @@
+import Foundation
+
+/// Runs the git that is installed on the user's Mac as a subprocess. Nothing is bundled. When git cannot be found,
+/// every call fails without starting anything.
+/// Everything here blocks: call it off the main thread.
+package enum GitClient {
+    package struct Failure: Error {
+        package let message: String
+        /// git's exit status. nil when git gave no answer (not found, or ended by a signal)
+        package let status: Int32?
+
+        package init(message: String, status: Int32? = nil) {
+            self.message = message
+            self.status = status
+        }
+    }
+
+    /// The git to run. Never `/usr/bin/git` (see `GitLocator`)
+    package static var executable: URL? { GitLocator.shared.current }
+    package static var isAvailable: Bool { executable != nil }
+
+    /// Looks for git again (it may have been installed since). True when found.
+    @discardableResult
+    package static func relocate() -> Bool { GitLocator.shared.relocate() != nil }
+
+    private static func process(_ args: [String], in dir: URL?, environment: [String: String]) throws -> Process {
+        guard let exe = executable else { throw Failure(message: "git not found") }
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = (dir.map { ["-C", $0.path] } ?? []) + args
+        p.standardInput = FileHandle.nullDevice
+        p.environment = self.environment(from: ProcessInfo.processInfo.environment, adding: environment)
+        return p
+    }
+
+    /// The variables that point git at a repository, an index or an object store, whatever folder it is
+    /// started in (the ones git itself clears before it works in another repository)
+    private static let placeVariables: Set<String> = [
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_SHALLOW_FILE",
+        "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE",
+    ]
+
+    /// The environment git runs in: the app's own (`inherited`) with what the caller adds.
+    /// - git is told where to work with `-C` and nothing else. Started from inside a git command (a hook,
+    ///   an alias, `git rebase -x`), the app inherits variables that name that command's repository; with
+    ///   them every call, a switch of branches included, would go to that repository and not to the folder
+    ///   that is open.
+    /// - A repository that was cloned without all of its objects fetches a missing one whenever a command
+    ///   needs it (a blame, the diff of an old commit). That would be the app going out to the network
+    ///   without having been asked, with nothing to keep git from asking questions and no time limit: it
+    ///   is turned off, and such a command fails. The calls that may fetch say so themselves (`GitBranches`).
+    package static func environment(from inherited: [String: String], adding given: [String: String]) -> [String: String] {
+        var environment = inherited.filter { !placeVariables.contains($0.key) }
+        environment["GIT_NO_LAZY_FETCH"] = "1"
+        return environment.merging(given) { _, new in new }
+    }
+
+    /// Throws unless the exit status is one of `okStatuses`. With a `timeout`, git is ended when it has not
+    /// finished by then (a call that talks to a server can wait for ever), and that throws too.
+    package static func runData(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0],
+                                environment: [String: String] = [:], timeout: TimeInterval? = nil) throws -> Data {
+        let p = try process(args, in: dir, environment: environment)
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        try p.run()
+        var deadline: DispatchWorkItem?
+        if let timeout {
+            let end = DispatchWorkItem { p.terminate() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: end)
+            deadline = end
+        }
+        defer { deadline?.cancel() }
+        let (data, errData) = readToEnd(out.fileHandleForReading, err.fileHandleForReading)
+        p.waitUntilExit()
+        guard p.terminationReason == .exit else { throw Failure(message: "signal \(p.terminationStatus)") }
+        guard okStatuses.contains(p.terminationStatus) else {
+            throw Failure(message: String(decoding: errData, as: UTF8.self), status: p.terminationStatus)
+        }
+        return data
+    }
+
+    /// Reads both pipes to their ends, taking from whichever has something. Read one after the other, the
+    /// one that is not being read fills up (git lists every file a switch would overwrite on its standard
+    /// error, a hook can say anything), and git waits for room in it for ever.
+    private static func readToEnd(_ first: FileHandle, _ second: FileHandle) -> (Data, Data) {
+        var results = [Data(), Data()]
+        var polled = [pollfd(fd: first.fileDescriptor, events: Int16(POLLIN), revents: 0),
+                      pollfd(fd: second.fileDescriptor, events: Int16(POLLIN), revents: 0)]
+        let size = 1 << 16
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
+        defer { buffer.deallocate() }
+        while polled.contains(where: { $0.fd >= 0 }) {
+            if poll(&polled, nfds_t(polled.count), -1) < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            for i in polled.indices where polled[i].fd >= 0 && polled[i].revents != 0 {
+                let count = read(polled[i].fd, buffer, size)
+                if count > 0 {
+                    results[i].append(buffer, count: count)
+                } else if count == 0 || errno != EINTR {
+                    polled[i].fd = -1 // at its end; `poll` passes over a negative descriptor
+                }
+            }
+        }
+        return (results[0], results[1])
+    }
+
+    package static func run(_ args: [String], in dir: URL?, okStatuses: Set<Int32> = [0],
+                            environment: [String: String] = [:], timeout: TimeInterval? = nil) throws -> String {
+        String(decoding: try runData(args, in: dir, okStatuses: okStatuses, environment: environment, timeout: timeout),
+               as: UTF8.self)
+    }
+
+    /// Hands the standard output over record by record, without holding all of it in memory. git is ended when
+    /// `onRecord` returns false or `cancel` is cancelled; stopping early does not throw.
+    /// `separator` ends a record (`RecordSplitter`); a rest without a separator is handed over last.
+    package static func stream(_ args: [String], in dir: URL?, separator: UInt8, okStatuses: Set<Int32> = [0],
+                               environment: [String: String] = [:], cancel: CancellationFlag? = nil,
+                               onRecord: (Data) -> Bool) throws {
+        let p = try process(args, in: dir, environment: environment)
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice // a pipe nobody reads would fill up
+        try p.run()
+        cancel?.onCancel { p.terminate() }
+        let reader = out.fileHandleForReading
+        var splitter = RecordSplitter(separator: separator)
+        var stopped = false
+        while true {
+            let chunk = reader.availableData
+            if chunk.isEmpty { break }
+            // Check for cancellation per record: while the caller does heavy work on one record (scanning a
+            // file), the rest of the output arrives as a single chunk
+            let more = splitter.append(chunk) { cancel?.isCancelled != true && onRecord($0) }
+            if !more || cancel?.isCancelled == true { stopped = true; break }
+        }
+        if !stopped, !splitter.remainder.isEmpty { _ = onRecord(splitter.remainder) }
+        if stopped { p.terminate() }
+        p.waitUntilExit()
+        cancel?.onCancel(nil)
+        if stopped || cancel?.isCancelled == true { return }
+        guard p.terminationReason == .exit else { throw Failure(message: "signal \(p.terminationStatus)") }
+        guard okStatuses.contains(p.terminationStatus) else {
+            throw Failure(message: "exit \(p.terminationStatus)", status: p.terminationStatus)
+        }
+    }
+
+    package static func isRepository(_ dir: URL) -> Bool {
+        (try? run(["rev-parse", "--is-inside-work-tree"], in: dir))?.hasPrefix("true") == true
+    }
+
+    /// The absolute path of the `.git` directory (nil outside a work tree)
+    package static func gitDirectory(_ dir: URL) -> String? {
+        path(["rev-parse", "--absolute-git-dir"], in: dir)
+    }
+
+    /// The path git answers with, nil when it has none. Only the newline that ends git's answer is taken off:
+    /// a folder's name can end with one of its own, and without it the path would lead elsewhere.
+    static func path(_ args: [String], in dir: URL) -> String? {
+        guard let answer = try? runData(args, in: dir) else { return nil }
+        let path = String(decoding: answer.last == 0x0A ? answer.dropLast() : answer, as: UTF8.self)
+        return path.isEmpty ? nil : path
+    }
+
+    package static func currentBranch(_ dir: URL) -> String? {
+        guard let s = try? run(["rev-parse", "--abbrev-ref", "HEAD"], in: dir) else { return nil }
+        let branch = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return branch.isEmpty ? nil : branch
+    }
+
+    /// The commits of all branches in topological order
+    package static func log(in dir: URL, limit: Int = 1000) throws -> [Commit] {
+        // Every field ends with a NUL, and so does every commit (-z): the one character no field can hold.
+        // A subject can hold any other, and one with the separator in it was missing from the list.
+        let fields = ["%H", "%P", "%an", "%at", "%D", "%s"]
+        // Keep the output independent of the user's settings: log.showSignature prints the verification result
+        // before %H, i18n.logOutputEncoding converts the subject to another encoding, and log.decorate=full
+        // writes the names in %D with `refs/heads/` before them
+        let raw = try run(["log", "--no-show-signature", "--encoding=UTF-8", "--decorate=short", "--all", "--topo-order",
+                           "-z", "-n", String(limit), "--format=" + fields.joined(separator: "%x00")], in: dir)
+        let f = raw.split(separator: "\0", omittingEmptySubsequences: false).map(String.init)
+        return stride(from: 0, to: f.count - (fields.count - 1), by: fields.count).map { i in
+            Commit(
+                hash: f[i],
+                parents: f[i + 1].split(separator: " ").map(String.init),
+                author: f[i + 2],
+                date: Date(timeIntervalSince1970: TimeInterval(f[i + 3]) ?? 0),
+                refs: f[i + 4].isEmpty ? [] : f[i + 4].components(separatedBy: ", "),
+                subject: f[i + 5]
+            )
+        }
+    }
+}
+
+/// A cancellation flag for work running on another thread. It can hold a handler that ends a subprocess.
+package final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    private var handler: (@Sendable () -> Void)?
+
+    package init() {}
+
+    package var isCancelled: Bool { lock.withLock { cancelled } }
+
+    package func cancel() {
+        let h: (@Sendable () -> Void)? = lock.withLock {
+            cancelled = true
+            defer { handler = nil }
+            return handler
+        }
+        h?()
+    }
+
+    /// Sets what to call on cancellation (called at once when already cancelled). nil removes it.
+    package func onCancel(_ h: (@Sendable () -> Void)?) {
+        let runNow: Bool = lock.withLock {
+            if cancelled { return h != nil }
+            handler = h
+            return false
+        }
+        if runNow { h?() }
+    }
+}
