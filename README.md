@@ -20,7 +20,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 
 ### Previews and viewers
 
-- HTML and Markdown are shown as a page, CSV as a table and SVG as an image, instead of the editor (Toggle Preview ⇧⌘V) or next to it (Toggle Preview to the Side ⌥⌘V). A preview shows the text as it is in the editor, saved or not, and follows it when typing pauses.
+- HTML and Markdown are shown as a page, CSV as a table and SVG as an image, instead of the editor (Toggle Preview ⇧⌘V) or next to it (Toggle Preview to the Side ⌥⌘V). An SVG has its image next to it from the start. A preview shows the text as it is in the editor, saved or not, and follows it when typing pauses.
 - Images, PDF, XLSX and DOCX are view only. When another app saves the file, the viewer shows the new content; a PDF stays at its page, an XLSX or DOCX starts at the top again.
 - 3D models: turn the model with a drag (one finger on a touch screen, or the mouse or trackpad), move it with two fingers, zoom with a pinch or the mouse wheel, and double-click or double-tap to come back to the first view. A model does not follow changes on disk: open the tab again.
 - Mermaid diagrams in Markdown previews, drawn with [your own copy of Mermaid](#mermaid-diagrams).
@@ -63,7 +63,7 @@ The file name's extension decides how a file is shown.
 | HTML | `html`, `htm` | text in the editor, with a preview as a page |
 | Markdown | `md`, `markdown` | text in the editor, with a preview as a page |
 | CSV | `csv` | text in the editor, with a preview as a table (up to 20,000 rows and 200 columns) |
-| SVG | `svg` | text in the editor, with a preview as an image |
+| SVG | `svg` | text in the editor, with its image next to it (longer than 1,000,000 characters: the editor alone at first) |
 | Images | `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` | an image (view only) |
 | PDF | `pdf` | pages (view only) |
 | Office documents | `xlsx`, `docx` | the system's Quick Look preview (view only) |
@@ -99,7 +99,7 @@ Staying light comes before features. These are the goals, for one project with n
 | Launch with a folder | 275 ms | 281 ms (missed) |
 | Memory with a folder open | 36 MB | 36.6 MB (missed) |
 | Memory with a file shown in the editor | 60 MB | 62.2 MB (missed) |
-| Executable | 3.2 MB | 3.1 MB |
+| Executable | 3.2 MB | 3.18 MB |
 
 ## Requirements
 

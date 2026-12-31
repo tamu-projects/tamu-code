@@ -17,6 +17,10 @@ package enum ViewerKind: String, Sendable, CaseIterable {
         }
     }
 
+    /// A text that is there for the picture it makes: a tab shows both side by side from the start. The others open in
+    /// the editor alone. A web view for every page that is opened would cost far more than an image does.
+    package var opensBesideText: Bool { self == .svg }
+
     private static let byExtension: [String: ViewerKind] = [
         "html": .html, "htm": .html,
         "md": .markdown, "markdown": .markdown,

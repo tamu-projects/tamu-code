@@ -484,6 +484,39 @@ final class WorkspaceHarness {
         #expect(h.workspace.close(paper))
     }
 
+    /// An SVG shows its text and the picture from the start, and what the user chooses after that stays
+    @Test func anSVGOpensWithItsPictureBesideTheText() throws {
+        let h = try Harness()
+        let logo = try h.open("logo.svg", "<svg/>\n")
+        #expect(logo.mode == .split)
+        #expect(logo.showsEditor)
+        #expect(logo.showsViewer)
+        #expect(h.editor.held == "logo.svg")
+
+        h.workspace.setMode(.editor, of: logo)
+        try h.open("a.txt")
+        h.workspace.activate(logo)
+        #expect(logo.mode == .editor)
+
+        // Without a text there is nothing to make a picture from
+        let broken = try h.open("broken.svg", "<svg>\0</svg>")
+        #expect(broken.mode == .editor)
+        #expect(!broken.showsViewer)
+        // A long one takes a while to draw: only when the user asks for it
+        let text = "<svg>" + String(repeating: " ", count: Tab.besideLimit) + "</svg>"
+        let long = try h.open("long.svg", text)
+        #expect(long.mode == .editor)
+        h.workspace.perform(.toggleSplitPreview)
+        #expect(long.mode == .split)
+
+        // Behind another tab nothing is read, so nothing is shown either until its turn comes
+        h.relaunch()
+        let again = try #require(h.workspace.tabs.first { $0.name == "logo.svg" })
+        #expect(again.document == nil)
+        h.workspace.activate(again)
+        #expect(again.mode == .split)
+    }
+
     @Test func openingAtALineRevealsItInTheEditor() throws {
         let h = try Harness()
         try h.open("a.txt")

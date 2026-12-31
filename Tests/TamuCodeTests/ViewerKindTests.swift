@@ -11,6 +11,11 @@ import TamuCore
         }
     }
 
+    /// The others cost more to show (a web view for a page), or are read as text first
+    @Test func onlyAPictureInTextOpensWithItsPreview() {
+        #expect(ViewerKind.allCases.filter(\.opensBesideText) == [.svg])
+    }
+
     @Test func viewOnlyFilesAreNeverDocuments() {
         for name in ["paper.pdf", "photo.PNG", "a.jpg", "a.jpeg", "a.gif", "a.webp", "a.heic", "book.xlsx",
                      "letter.docx", "scene.usdz", "scene.usd", "scene.usda", "scene.usdc", "mesh.obj", "part.stl",

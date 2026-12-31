@@ -12,6 +12,10 @@ import TamuCore
 final class Tab: Identifiable {
     enum Mode: String, Sendable { case editor, preview, split }
 
+    /// A longer text (in UTF-16 units) opens in the editor alone, be its picture worth showing: that is drawn on the main
+    /// thread, and nobody has asked for it yet. A million took 0.2 s with small shapes and 1.4 s with large ones.
+    nonisolated static let besideLimit = 1_000_000
+
     let id = UUID()
     let location: DocumentLocation
     /// How the file can be shown other than as text; nil for a file that is only edited
@@ -82,6 +86,7 @@ final class Tab: Identifiable {
         document.savedSelection = NSRange(location: unreadCursor, length: 0)
         preview = viewer.map { PreviewModel(document: document, kind: $0, environment: environment) }
         self.document = document
+        if viewer?.opensBesideText == true, document.storage.length <= Self.besideLimit { setMode(.split) }
         return true
     }
 
