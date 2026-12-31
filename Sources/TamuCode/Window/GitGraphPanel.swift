@@ -7,8 +7,8 @@ struct ChangesPanel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let language = workspace.language, git = workspace.git
-        GitPanel(workspace: workspace, title: L10n.string(.sourceControl, language)) { root in
+        let language = workspace.language, git = workspace.git, top = git.topLevel
+        GitPanel(workspace: workspace, title: L10n.string(.sourceControl, language)) { _ in
             Text("\(L10n.string(.changes, language))  \(git.changes.count)")
                 .font(Theme.Fonts.caption.weight(.semibold))
                 .foregroundStyle(theme.textMuted)
@@ -16,10 +16,10 @@ struct ChangesPanel: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.Metrics.sectionHeight, alignment: .leading)
             if git.changes.isEmpty { GitNote(text: L10n.string(.noChanges, language)) }
             ForEach(git.changes, id: \.self) { file in
-                ChangeRow(file: file, root: root, workspace: workspace, selected: workspace.showsDiff(of: file, from: .workTree)) {
+                ChangeRow(file: file, top: top, workspace: workspace, selected: workspace.showsDiff(of: file, from: .workTree)) {
                     Color.clear.frame(width: Theme.Metrics.contentInset - Theme.Metrics.rowSpacing)
                 }
-                .onTapGesture { workspace.showDiff(of: file, from: .workTree, drawnFor: root) }
+                .onTapGesture { workspace.showDiff(of: file, from: .workTree, below: top) }
             }
         }
     }
@@ -32,7 +32,7 @@ struct GitGraphPanel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let language = workspace.language, git = workspace.git
+        let language = workspace.language, git = workspace.git, top = git.topLevel
         GitPanel(workspace: workspace, title: L10n.string(.commitGraph, language)) { root in
             // The graph is first read when the panel is shown, which takes a moment in a long history
             if !git.graphWasRead { GitNote(text: L10n.string(.loading, language)) }
@@ -43,12 +43,12 @@ struct GitGraphPanel: View {
                     .contextMenu { CommitMenu(commit: entry.commit, root: root, workspace: workspace) }
                 if selected, let source = git.selectedSource {
                     if let files = git.selectedFiles {
-                        // The rows carry the file and the commit themselves, and the folder they were drawn for
+                        // The rows carry the file and the commit themselves, and the repository they were drawn for
                         ForEach(files, id: \.self) { file in
-                            ChangeRow(file: file, root: root, workspace: workspace, selected: workspace.showsDiff(of: file, from: source)) {
+                            ChangeRow(file: file, top: top, workspace: workspace, selected: workspace.showsDiff(of: file, from: source)) {
                                 GraphGap(row: entry.row, theme: theme)
                             }
-                            .onTapGesture { workspace.showDiff(of: file, from: source, drawnFor: root) }
+                            .onTapGesture { workspace.showDiff(of: file, from: source, below: top) }
                         }
                     } else {
                         HStack(spacing: Theme.Metrics.rowSpacing) {
@@ -210,8 +210,8 @@ private struct GitNote: View {
 /// it has a button that opens the file itself.
 private struct ChangeRow<Leading: View>: View {
     let file: ChangedFile
-    /// The folder the row was drawn for
-    let root: URL
+    /// The top folder of the repository the row was drawn for, which the file's path begins from
+    let top: URL?
     let workspace: Workspace
     let selected: Bool
     @ViewBuilder let leading: Leading
@@ -221,7 +221,7 @@ private struct ChangeRow<Leading: View>: View {
     var body: some View {
         HStack(spacing: Theme.Metrics.rowSpacing) {
             leading
-            FileIcon(name: file.name, path: (workspace.git.topLevel?.path ?? "") + "/" + file.path)
+            FileIcon(name: file.name, path: (top?.path ?? "") + "/" + file.path)
             Text(file.name)
                 .lineLimit(1)
                 .strikethrough(file.status == .deleted)
@@ -233,7 +233,7 @@ private struct ChangeRow<Leading: View>: View {
                 .truncationMode(.head)
             Spacer(minLength: 4)
             if hovered, file.status != .deleted {
-                Button { workspace.openChangedFile(file, drawnFor: root) } label: {
+                Button { workspace.openChangedFile(file, below: top) } label: {
                     Image(systemName: "doc.text").frame(height: Theme.Metrics.rowHeight).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

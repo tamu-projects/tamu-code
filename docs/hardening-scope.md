@@ -237,6 +237,7 @@
 - インデックス版を取れなかったとき、「追跡されていない」と「取得に失敗した」を区別する（`GitDiff.IndexLookup`）。
 - 取りこぼしの通知（`MustScanSubDirs` など）はパスを信用せず、配下全体を変更として扱う（`FileChanges`）。
 - ファイル単位の監視は、置き換えのたびに、通知する前にパスを開き直す（`SingleFileWatcher`）。ファイルの見張り方が変わったら（監視を付けた、開き直した、フォルダの監視に任せて外した）、どれも通知が届いたのと同じに扱う（0.2 秒後に、もう一度開き直してからファイルを見る）。届く前だった通知は、前の監視と一緒に消える（2026-12-26、レビューの指摘。`aChangeIsNotLostWhenTheWatchersAreSetUpAgain`、`aFileThatIsGoneWhenTheWatchersAreSetUpAgainIsFollowed`、`aFileIsLookedAtWhenTheFolderTakesOverWatchingIt`）。テキストを初めて読んだ直後も同じで、どの監視に入るかによらず見直す。読み始めてから監視を付けるまでに置き換わったファイルを、その監視は知らない（`aChangeRightAfterTheFirstReadIsSeen`）。フォルダの中のファイルへのリンクに置き換わったときは、個別の監視を付けないが、フォルダの監視も何も知らせない（2026-12-27、レビューの指摘。`aLinkIntoTheFolderRightAfterTheFirstReadIsSeen`）。
+- 変更の一覧とコミットの行は、描いたときのリポジトリの最上位を持ち、今も同じときだけ、差分やファイルを開く（2027-01-01、レビューの指摘。別のリポジトリでは、同じパスが別のファイルになる。`aRowOfTheGitPanelsOpensItsFile`、`theFilesOfACommitGoWhenTheRepositoryIsAnotherOne`）。UTF-8 として正しくない名前は、表示のためだけに直し、その名前では差分もファイルも開かない（`ChangedFile.isExact`、`aNameThatIsOnlyForShowingOpensNoOtherFile`）。
 - 前に来たタブは、監視の知らせが無くても、その場でディスクと照らす（ファイルの情報を 1 回読むだけ。`Workspace.cameToFront`）。どの監視からも見えない変わり方がある（監視するものが無い間に戻ったファイル、フォルダの外のリンクが、フォルダの中の別のファイルを指すようになった。2026-12-26、レビューの指摘。`aFileThatComesBackAsALinkIsFollowed`）。差分の表示から戻ったときも、前に来たことになる。アクティブなタブは変わらないので、タブの切り替えだけを見ると漏れる（同じレビュー。`aFileIsLookedAtWhenTheDiffInFrontOfItGoes`）。
 - git はメインスレッドの外から呼ぶ（`GitClient` はブロックする）。git ディレクトリの場所もそうする。アプリ側の呼び出しは、`DocumentEnvironment.live`（インデックス版の取得、差分マーカー、blame）、`GitGraphModel.Snapshot.read`（ブランチの一覧もここ）、`GitGraphModel.loadFiles`、`GitGraphModel.loadChanges`（変更の一覧だけ）、`DiffModel.load`、`WorkspaceEnvironment`（ブランチの切り替えと fetch もここ）、`PaletteModel.buildListing`（`FileIndex.build`）、`SearchModel.run`（`ProjectSearch.run`）の中だけにある。メニュー（コミットの右クリック、ステータスバーのブランチ）は、開くときに git を呼ばず、最後の読み取りで得たものから作る。コミットを含むブランチも、グラフの一覧から求める（`Commit.branches(containing:in:)`。`theBranchesThatHaveACommitAreFoundInTheList` が git の答えと比べる）。
 - 変更の一覧と差分を読む呼び出し（`GitChanges`）は、インデックスを書き換えない。アプリは git ディレクトリを監視していて、その変更でコミットグラフと変更の一覧を読み直す。読むだけの呼び出しがインデックスを書くと、読み直しが自分自身を呼び続ける。`status` は `--no-optional-locks` で止まるが、`diff` はそれだけでは書き換えた（git 2.54 で実測）。`diff.autoRefreshIndex` も切る（`readingTheChangesLeavesTheIndexAlone`）。
@@ -293,7 +294,7 @@
 
 - Git の操作で見送ったもの（2026-12-12）: ブランチの作成・削除・名前の変更、pull・push・マージ、タグやコミットへの切り替え（detached HEAD）。未保存の編集を含めた blame（`--contents`）。fetch の間隔の設定、全リモートからの fetch、不要になったリモート追跡の参照の削除（`--prune`）。ブランチの一覧は、ローカルとリモートをそれぞれ 200 件まで（新しい順。別々に数えるので、リモートのブランチが多くてもローカルは落ちない。今のブランチは必ず出す。`manyRemoteBranchesDoNotPushOutTheRepositorysOwn`）。コミットを含むブランチの表示は、グラフが読んだ 1,000 件の中のブランチだけ。stash はブランチとして数えない（`aStashIsNoBranch`）。キーチェーンの確認ダイアログは、git の資格情報ヘルパーが出すもので、アプリからは止めていない。
 
-- Git の画面からファイルを開くボタンで見送ったもの（2027-01-01、レビューの指摘）: 単独の CR を改行に含むファイルで、差分から移る行がずれること（git は CR を改行に数えない。`a\rb\rc\nd\n` では 2 行ずれる。合わせるには、文字コードを直す前の本文を読み直す必要がある）。UTF-8 として正しくない名前のファイル（表示用に直した名前で探すので、ふつうは「開けません」になる。直した名前と同じファイルがあれば、それが開く）。一覧の行のボタンを、ポインタを重ねずに読み上げから使うこと（行そのものが、読み上げからは押せない）。
+- Git の画面からファイルを開くボタンで見送ったもの（2027-01-01、レビューの指摘）: 単独の CR を改行に含むファイルで、差分から移る行がずれること（git は CR を改行に数えない。`a\rb\rc\nd\n` では 2 行ずれる。合わせるには、改行を直す前の位置を別に持つ必要がある）。一覧の行のボタンを、ポインタを重ねずに読み上げから使うこと（行そのものが、読み上げからは押せない）。
 
 - 2026-12-13 のレビューの指摘のうち、表示が古い・出ないだけのもの（内容は失われない。直すときは、起きた例を先にテストにする）:
   - 最初の読み取りが終わる前に届いた保存の通知は、変更の一覧の読み直しを起こさない（リポジトリかどうかがまだ分からない）。次の通知で直る。

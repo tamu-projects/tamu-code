@@ -30,10 +30,19 @@ package struct ChangedFile: Sendable, Hashable {
     /// Relative to the top folder of the repository, which need not be the folder that is open
     package let path: String
     package let status: Status
+    /// `path` is the name as git has it. Otherwise it is only for showing: what is not UTF-8 in the name was replaced, and
+    /// another file can be called that.
+    package let isExact: Bool
 
-    package init(path: String, status: Status) {
+    package init(path: String, status: Status, isExact: Bool = true) {
         self.path = path
         self.status = status
+        self.isExact = isExact
+    }
+
+    fileprivate init(name: Data, status: Status) {
+        let path = String(decoding: name, as: UTF8.self)
+        self.init(path: path, status: status, isExact: path.utf8.elementsEqual(name))
     }
 
     package var name: String { path.split(separator: "/").last.map(String.init) ?? path }
@@ -162,6 +171,7 @@ package enum GitChanges {
     /// The diff of one file, cut at `limit` lines
     package static func diff(of file: ChangedFile, from source: Source, top: URL, limit: Int = lineLimit,
                              environment: [String: String] = [:]) throws -> Diff {
+        guard file.isExact else { throw GitClient.Failure(message: "not a name git knows") }
         switch source {
         case .commit(let hash, let parent):
             guard isHash(hash), parent.map(isHash) ?? true else { throw GitClient.Failure(message: "not a commit") }
@@ -212,7 +222,6 @@ package enum GitChanges {
             guard record.count > 3 else { return nil }
             let bytes = Array(record.prefix(2))
             let index = Character(UnicodeScalar(bytes[0])), tree = Character(UnicodeScalar(bytes[1]))
-            let path = String(decoding: record.dropFirst(3), as: UTF8.self)
             let status: ChangedFile.Status
             if index == "?" {
                 status = .untracked
@@ -227,21 +236,21 @@ package enum GitChanges {
             } else {
                 status = .modified
             }
-            return ChangedFile(path: path, status: status)
+            return ChangedFile(name: record.dropFirst(3), status: status)
         }
     }
 
     /// `--name-status -z`: a status letter and a path, each ended by NUL
     package static func parseNameStatus(_ output: Data) -> [ChangedFile] {
-        let fields = output.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        let fields = output.split(separator: 0)
         return stride(from: 0, to: fields.count - 1, by: 2).map { index in
-            let status: ChangedFile.Status = switch fields[index].first {
+            let status: ChangedFile.Status = switch fields[index].first.map({ Character(UnicodeScalar($0)) }) {
             case "A": .added
             case "D": .deleted
             case "U": .conflicted
             default: .modified
             }
-            return ChangedFile(path: fields[index + 1], status: status)
+            return ChangedFile(name: fields[index + 1], status: status)
         }
     }
 }

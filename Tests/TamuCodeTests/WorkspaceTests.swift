@@ -3773,7 +3773,7 @@ final class WorkspaceHarness {
             let other = try TempDir()
             let url = try other.file("a.txt", "one\n")
             let tab = h.workspace.open(url)
-            h.workspace.showDiff(of: ChangedFile(path: "b.txt", status: .modified), from: .workTree, drawnFor: h.dir.url)
+            h.workspace.showDiff(of: ChangedFile(path: "b.txt", status: .modified), from: .workTree, below: h.dir.url)
             #expect(h.workspace.showsDiff)
             try FileManager.default.removeItem(at: url)
             try await settle { tab.document?.deletedOnDisk == true }
@@ -3953,7 +3953,7 @@ final class WorkspaceHarness {
         h.type("edit ", in: tab)
         #expect(h.workspace.isEnabled(.toggleComment))
 
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
         #expect(h.workspace.showsDiff)
         #expect(h.workspace.shownTab == nil)
         #expect(h.workspace.activeTab === tab)
@@ -3980,7 +3980,7 @@ final class WorkspaceHarness {
         let h = try await harness()
         let a = try h.open("a.txt")
         let b = try h.open("b.txt")
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
 
         h.workspace.activate(b) // the tab that was active already
         #expect(!h.workspace.showsDiff)
@@ -4011,7 +4011,7 @@ final class WorkspaceHarness {
         h.workspace.openFileOfDiff() // there is none
         #expect(h.workspace.shownTab === other)
 
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
         try await drain { h.workspace.diff.state != .loading }
         h.workspace.openFileOfDiff()
         #expect(h.workspace.shownTab?.name == "a.txt")
@@ -4025,7 +4025,7 @@ final class WorkspaceHarness {
     @Test func theFileOfADiffThatIsNoTextNowOpensWithoutAPlace() async throws {
         let h = try await harness()
         try h.dir.file("a.txt", "a\0b")
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
         try await drain { h.workspace.diff.state != .loading }
         h.workspace.openFileOfDiff()
         #expect(h.workspace.shownTab?.document?.content == .binary)
@@ -4038,7 +4038,7 @@ final class WorkspaceHarness {
         let gate = Gate<GitChanges.Diff?>()
         h.workspace.diff.load = { _ in await gate.wait() }
         try h.dir.file("a.txt", "one\n")
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
         try await drain { gate.arrivals == 1 }
         h.workspace.openFileOfDiff()
         #expect(h.workspace.shownTab?.name == "a.txt")
@@ -4050,9 +4050,10 @@ final class WorkspaceHarness {
         let h = try await harness()
         try h.dir.file("a.txt", "one\n")
         let other = try TempDir()
-        h.workspace.openChangedFile(file, drawnFor: other.url) // a row of another folder
+        h.workspace.openChangedFile(file, below: other.url) // a row that was drawn for another repository
+        h.workspace.openChangedFile(file, below: nil)
         #expect(h.workspace.tabs.isEmpty)
-        h.workspace.openChangedFile(file, drawnFor: h.dir.url)
+        h.workspace.openChangedFile(file, below: h.dir.url)
         #expect(h.names == ["a.txt"])
         #expect(h.workspace.diff.target == nil)
     }
@@ -4061,23 +4062,34 @@ final class WorkspaceHarness {
     @Test func aChangedFileThatIsNotThereIsReportedAndOpensNoTab() async throws {
         let h = try await harness()
         try FileManager.default.createDirectory(at: h.dir.path("module"), withIntermediateDirectories: true)
-        h.workspace.openChangedFile(file, drawnFor: h.dir.url)
-        h.workspace.showDiff(of: ChangedFile(path: "module", status: .modified), from: .workTree, drawnFor: h.dir.url)
+        h.workspace.openChangedFile(file, below: h.dir.url)
+        h.workspace.showDiff(of: ChangedFile(path: "module", status: .modified), from: .workTree, below: h.dir.url)
         h.workspace.openFileOfDiff()
         #expect(h.workspace.tabs.isEmpty)
         #expect(h.workspace.showsDiff)
         #expect(h.prompts.problems == [.changedFileMissing(name: "a.txt"), .changedFileMissing(name: "module")])
     }
 
+    /// A name that is not UTF-8 (a commit from another system) is shown with a sign in the place of what is wrong
+    @Test func aNameThatIsOnlyForShowingOpensNoOtherFile() async throws {
+        let h = try await harness()
+        try h.dir.file("caf\u{FFFD}.txt", "another file\n")
+        h.workspace.openChangedFile(ChangedFile(path: "caf\u{FFFD}.txt", status: .modified, isExact: false), below: h.dir.url)
+        #expect(h.workspace.tabs.isEmpty)
+        #expect(h.prompts.problems == [.changedFileMissing(name: "caf\u{FFFD}.txt")])
+        h.workspace.openChangedFile(ChangedFile(path: "caf\u{FFFD}.txt", status: .modified), below: h.dir.url) // that is its name
+        #expect(h.names == ["caf\u{FFFD}.txt"])
+    }
+
     @Test func theDiffBelongsToTheFolderItWasOpenedIn() async throws {
         let h = try await harness()
         let other = try TempDir()
         // A row drawn for another folder: the same path would mean another file
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: other.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: other.url)
         #expect(!h.workspace.showsDiff)
         #expect(h.workspace.diff.target == nil)
 
-        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: file, from: .workTree, below: h.dir.url)
         #expect(h.workspace.showsDiff)
         h.workspace.openFolder(other.url)
         #expect(!h.workspace.showsDiff)

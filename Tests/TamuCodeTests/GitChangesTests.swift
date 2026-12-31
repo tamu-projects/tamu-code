@@ -72,6 +72,23 @@ import TamuCore
     }
 }
 
+@Suite struct ChangedFileNameTests {
+    /// What is not UTF-8 in a name is replaced for showing, and the file is known to be called otherwise
+    @Test func aNameThatIsNotUTF8IsToldFromTheOneItIsShownAs() {
+        let wrong = Data([0x63, 0x61, 0x66, 0xE9]), right = Data("caf\u{FFFD}".utf8)
+        let status = GitChanges.parseStatus(Data(" M ".utf8) + wrong + [0] + Data("?? ".utf8) + right + [0])
+        #expect(status == [ChangedFile(path: "caf\u{FFFD}", status: .modified, isExact: false),
+                           ChangedFile(path: "caf\u{FFFD}", status: .untracked)])
+        let commit = GitChanges.parseNameStatus(Data("A\0".utf8) + wrong + Data("\0D\0".utf8) + right + [0])
+        #expect(commit == [ChangedFile(path: "caf\u{FFFD}", status: .added, isExact: false),
+                           ChangedFile(path: "caf\u{FFFD}", status: .deleted)])
+        // Asked for by the name it is shown as, git would answer for the other file
+        #expect(throws: GitClient.Failure.self) {
+            try GitChanges.diff(of: commit[0], from: .workTree, top: FileManager.default.temporaryDirectory)
+        }
+    }
+}
+
 @Suite(.enabled(if: GitClient.isAvailable)) struct GitChangesTests {
     private let environment = TestRepo.environment
 
