@@ -1,7 +1,8 @@
 import SwiftUI
 import TamuCore
 
-/// The open tabs in a row, and to their right the buttons that switch the active tab between editor and preview.
+/// The open tabs in a row, and to their right the buttons for what is shown: they switch the active tab between editor
+/// and preview, or lead from the diff to its file.
 ///
 /// What moves here (the mark of the shown tab sliding to another tab, tabs making room, a tab coming or going)
 /// is animated inside this view only, by value (`TabRow`). The workspace's changes are not wrapped in an
@@ -50,7 +51,9 @@ struct TabBar: View {
                 .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, _ in reveal() }
             }
             if let tab = workspace.shownTab, tab.canPreview {
-                PreviewButtons(tab: tab, workspace: workspace)
+                PreviewButtons(tab: tab, workspace: workspace).modifier(StripEnd())
+            } else if workspace.showsDiff, let target = workspace.diff.target, target.file.status != .deleted {
+                OpenFileButton(workspace: workspace).modifier(StripEnd())
             }
         }
         .frame(height: Theme.Metrics.barHeight)
@@ -139,6 +142,37 @@ private struct DiffTabItem: View {
     }
 }
 
+/// The right end of the strip, which stays where it is while the tabs are scrolled
+private struct StripEnd: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, Theme.Metrics.listInset)
+            .frame(height: Theme.Metrics.barHeight)
+            .overlay(alignment: .leading) { Rectangle().fill(theme.border).frame(width: 1) }
+    }
+}
+
+/// From the diff to the file it is about
+private struct OpenFileButton: View {
+    let workspace: Workspace
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { workspace.openFileOfDiff() } label: {
+            Label(L10n.string(.openChangedFile, workspace.language), systemImage: "doc.text")
+                .font(Theme.Fonts.small)
+                .fixedSize()
+                .padding(.horizontal, Theme.Metrics.listInset)
+                .frame(height: Theme.Metrics.tabHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.textMuted)
+    }
+}
+
 /// For a text file that has a preview: show the preview instead of the editor, or next to it
 private struct PreviewButtons: View {
     let tab: Tab
@@ -150,9 +184,6 @@ private struct PreviewButtons: View {
             button(.togglePreview, icon: "eye", on: tab.mode == .preview)
             button(.toggleSplitPreview, icon: "rectangle.split.2x1", on: tab.mode == .split)
         }
-        .padding(.horizontal, Theme.Metrics.listInset)
-        .frame(height: Theme.Metrics.barHeight)
-        .overlay(alignment: .leading) { Rectangle().fill(theme.border).frame(width: 1) }
     }
 
     private func button(_ id: CommandID, icon: String, on: Bool) -> some View {

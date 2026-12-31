@@ -3962,6 +3962,62 @@ final class WorkspaceHarness {
         #expect(!h.workspace.showsDiff)
     }
 
+    @Test func theFileOfADiffOpensAtTheFirstChange() async throws {
+        let h = try await harness()
+        h.workspace.diff.load = { _ in
+            GitChanges.Diff(lines: [DiffLine(kind: .hunk, text: "@@"), DiffLine(kind: .context, text: "one", oldNumber: 1, newNumber: 1),
+                                    DiffLine(kind: .added, text: "two", newNumber: 2)])
+        }
+        let other = try h.open("b.txt")
+        try h.dir.file("a.txt", "one\ntwo\n")
+        h.workspace.openFileOfDiff() // there is none
+        #expect(h.workspace.shownTab === other)
+
+        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        try await drain { h.workspace.diff.state != .loading }
+        h.workspace.openFileOfDiff()
+        #expect(h.workspace.shownTab?.name == "a.txt")
+        #expect(h.editor.revealed == ["a.txt:2:0:0"])
+        #expect(h.workspace.diff.target != nil) // it stays open, to come back to
+        #expect(h.prompts.problems.isEmpty)
+    }
+
+    @Test func theFileOfADiffThatIsNotReadYetOpensWithoutAPlace() async throws {
+        let h = try await harness()
+        let gate = Gate<GitChanges.Diff?>()
+        h.workspace.diff.load = { _ in await gate.wait() }
+        try h.dir.file("a.txt", "one\n")
+        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        try await drain { gate.arrivals == 1 }
+        h.workspace.openFileOfDiff()
+        #expect(h.workspace.shownTab?.name == "a.txt")
+        #expect(h.editor.revealed.isEmpty)
+        gate.release(0, nil)
+    }
+
+    @Test func aRowOfTheGitPanelsOpensItsFile() async throws {
+        let h = try await harness()
+        try h.dir.file("a.txt", "one\n")
+        let other = try TempDir()
+        h.workspace.openChangedFile(file, drawnFor: other.url) // a row of another folder
+        #expect(h.workspace.tabs.isEmpty)
+        h.workspace.openChangedFile(file, drawnFor: h.dir.url)
+        #expect(h.names == ["a.txt"])
+        #expect(h.workspace.diff.target == nil)
+    }
+
+    /// A commit names files that went away since, and a submodule is listed like a file
+    @Test func aChangedFileThatIsNotThereIsReportedAndOpensNoTab() async throws {
+        let h = try await harness()
+        try FileManager.default.createDirectory(at: h.dir.path("module"), withIntermediateDirectories: true)
+        h.workspace.openChangedFile(file, drawnFor: h.dir.url)
+        h.workspace.showDiff(of: ChangedFile(path: "module", status: .modified), from: .workTree, drawnFor: h.dir.url)
+        h.workspace.openFileOfDiff()
+        #expect(h.workspace.tabs.isEmpty)
+        #expect(h.workspace.showsDiff)
+        #expect(h.prompts.problems == [.changedFileMissing(name: "a.txt"), .changedFileMissing(name: "module")])
+    }
+
     @Test func theDiffBelongsToTheFolderItWasOpenedIn() async throws {
         let h = try await harness()
         let other = try TempDir()

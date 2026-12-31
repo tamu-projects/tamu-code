@@ -50,6 +50,17 @@ import TamuCore
         #expect(lines[6].newNumber == 9)
     }
 
+    /// Where "open file" goes from a diff
+    @Test func theFirstChangeIsFoundInTheNewVersion() {
+        func place(_ text: String) -> Int? { GitChanges.Diff(lines: parse(text)).firstChangedLine }
+        #expect(place("@@ -3,3 +3,4 @@\n three\n-four\n+FOUR\n+more\n five") == 4)
+        #expect(place("@@ -3,3 +3,2 @@\n three\n-four\n five") == 4) // the line that is there now
+        #expect(place("@@ -8,3 +8,2 @@\n eight\n nine\n-ten") == 9) // the end of the file is gone
+        #expect(place("@@ -1,2 +0,0 @@\n-one\n-two") == 1) // nothing is left
+        #expect(place("Binary files a/i.png and b/i.png differ") == nil)
+        #expect(place("") == nil)
+    }
+
     @Test func whatGitSaysAboutTheFileIsKeptAsANote() {
         let ending = parse("@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\r")
         #expect(ending.map(\.kind) == [.hunk, .removed, .note, .added])

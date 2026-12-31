@@ -52,6 +52,8 @@ package enum L10nKey: String, CaseIterable, Sendable {
     // Opening a file in another app
     case openInDefaultApp, saveBeforeOpeningTitle, saveBeforeOpeningMessage, saveAndOpen, openWithoutSaving
     case noDefaultAppTitle, noDefaultAppMessage
+    // From the changes in git to the file
+    case openChangedFile, changedFileMissingTitle, changedFileMissingMessage
     // Git: the menu of a commit, the branches, the note on the current line, fetching
     case copyCommitHash, copyShortHash, copyCommitSubject, branchesWithCommit, tags, switchToBranch
     case branches, remoteBranches, unsavedBeforeSwitchTitle, unsavedBeforeSwitchMessage, branchSwitchFailed, branchMayBeSwitched, branchNotSwitched
@@ -150,6 +152,9 @@ package enum L10n {
             .saveBeforeOpeningTitle: "Do you want to save the changes you made to “%@” before opening it?",
             .saveBeforeOpeningMessage: "The other app opens the file as it is on disk. If you don’t save, your changes stay in this tab.",
             .saveAndOpen: "Save and Open", .openWithoutSaving: "Open Without Saving",
+            .openChangedFile: "Open File",
+            .changedFileMissingTitle: "“%@” can’t be opened.",
+            .changedFileMissingMessage: "There is no file at that place now. It was moved, renamed or deleted, or it is the folder of a submodule.",
             .noDefaultAppTitle: "No app is set to open “%@”.",
             .noDefaultAppMessage: "You can choose one in Finder: select the file, choose File > Get Info, and look under “Open with”.",
             .copyCommitHash: "Copy Commit Hash", .copyShortHash: "Copy Short Hash", .copyCommitSubject: "Copy Subject",
@@ -282,6 +287,9 @@ package enum L10n {
             .saveBeforeOpeningTitle: "“%@” への変更を、開く前に保存しますか？",
             .saveBeforeOpeningMessage: "ほかのアプリで開かれるのは、ディスク上の内容です。保存しない場合、変更はこのタブに残ります。",
             .saveAndOpen: "保存して開く", .openWithoutSaving: "保存せずに開く",
+            .openChangedFile: "ファイルを開く",
+            .changedFileMissingTitle: "“%@” を開けません。",
+            .changedFileMissingMessage: "その場所に、今はファイルがありません。移動、名前の変更、削除のいずれかをされたか、サブモジュールのフォルダーです。",
             .noDefaultAppTitle: "“%@” を開くアプリが設定されていません。",
             .noDefaultAppMessage: "Finder でファイルを選び、「ファイル」＞「情報を見る」の「このアプリケーションで開く」で設定できます。",
             .copyCommitHash: "コミットハッシュをコピー", .copyShortHash: "短いハッシュをコピー", .copyCommitSubject: "件名をコピー",

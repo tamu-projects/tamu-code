@@ -41,7 +41,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 
 ### Git
 
-- The commit graph, the uncommitted changes, and the diff of a changed file in either of them (read-only). Of a submodule only a change of its commit is listed, not what is uncommitted inside it: open its folder to see that.
+- The commit graph, the uncommitted changes, and the diff of a changed file in either of them (read-only). “Open File” leads from the diff to the file, at the first line that changed; in the lists, the button that a row shows under the pointer opens the file. Of a submodule only a change of its commit is listed, not what is uncommitted inside it: open its folder to see that.
 - The branch in the status bar, which also switches to another one. While there are unsaved edits, it does not switch.
 - At the end of the line the cursor is on: who last changed it, when, and with what commit.
 - Fetching from the remote every few minutes, when turned on.

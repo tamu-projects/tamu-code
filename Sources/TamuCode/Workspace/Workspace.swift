@@ -379,6 +379,31 @@ final class Workspace: PaletteHost {
         if wasInFront, let tab = activeTab { cameToFront(tab) }
     }
 
+    /// Opens the file the diff is about, as it is on disk now, at the first line that changed. The line is counted in
+    /// the version the diff shows: later changes can have moved it.
+    func openFileOfDiff() {
+        guard let target = diff.target else { return }
+        var line: Int?
+        if case .loaded(let diff) = diff.state { line = diff.firstChangedLine }
+        openChangedFile(target.file, in: target.top, line: line)
+    }
+
+    /// Opens the file of a row in the git panels. `root` is the folder the row was drawn for, as in `showDiff`.
+    func openChangedFile(_ file: ChangedFile, drawnFor root: URL) {
+        guard rootURL == root, let top = git.topLevel else { return }
+        openChangedFile(file, in: top, line: nil)
+    }
+
+    /// What git lists need not be a file on disk any more, and a submodule is a folder there
+    private func openChangedFile(_ file: ChangedFile, in top: URL, line: Int?) {
+        let url = top.appendingPathComponent(file.path)
+        guard FilePath.canRead(url), !FilePath.isFolder(url) else {
+            prompts?.report(.changedFileMissing(name: file.name))
+            return
+        }
+        open(url, line: line)
+    }
+
     /// Moves a tab to the place another one has (dragging it over that tab in the tab bar). The tabs between
     /// the two shift by one. Which tab is active does not change.
     func move(_ tab: Tab, toPlaceOf target: Tab) {

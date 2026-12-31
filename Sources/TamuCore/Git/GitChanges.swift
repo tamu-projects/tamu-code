@@ -96,6 +96,15 @@ package enum GitChanges {
             self.lines = lines
             self.truncated = truncated
         }
+
+        /// Where the first change is in the new version of the file (one-based). Lines that are only gone have no place
+        /// there: it is the line that came after them, or before them at the end of the file. nil when no line changed
+        /// (a binary file).
+        package var firstChangedLine: Int? {
+            guard let index = lines.firstIndex(where: { $0.kind == .added || $0.kind == .removed }) else { return nil }
+            return lines[index...].lazy.compactMap(\.newNumber).first
+                ?? lines[..<index].last { $0.newNumber != nil }?.newNumber ?? 1
+        }
     }
 
     package static let lineLimit = 20_000

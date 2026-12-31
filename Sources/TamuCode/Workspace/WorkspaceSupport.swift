@@ -28,6 +28,8 @@ enum WorkspaceProblem: Equatable, Sendable {
     case fileOperationFailed(name: String, reason: String)
     /// No app is set to open the file
     case noDefaultApp(name: String)
+    /// A file that git lists as changed is not there to be opened: it went away since, or it is a submodule
+    case changedFileMissing(name: String)
     /// The folder of a project cannot be read: it is gone, or on a disk that is not there. The project stays in
     /// the title bar.
     case projectUnreadable(name: String)

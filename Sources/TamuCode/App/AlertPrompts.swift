@@ -99,6 +99,9 @@ final class AlertPrompts: WorkspacePrompts {
         case .noDefaultApp(let name):
             alert.messageText = String(format: text(.noDefaultAppTitle), name)
             alert.informativeText = text(.noDefaultAppMessage)
+        case .changedFileMissing(let name):
+            alert.messageText = String(format: text(.changedFileMissingTitle), name)
+            alert.informativeText = text(.changedFileMissingMessage)
         case .projectUnreadable(let name):
             alert.messageText = String(format: text(.projectUnreadableTitle), name)
             alert.informativeText = text(.projectUnreadableMessage)
