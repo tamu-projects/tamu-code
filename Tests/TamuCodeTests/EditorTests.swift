@@ -395,6 +395,31 @@ private final class UndoProvider: NSObject, NSTextViewDelegate {
         #expect(controller.textView.selectedRange() == NSRange(location: document.storage.length, length: 0))
     }
 
+    /// The text is laid out in parts, and a row that is not laid out yet has an estimated place, far from the one it gets.
+    /// A file that was just opened (a search result, the file of a diff) went there, and the line was not on screen.
+    @Test(arguments: [2, 300, 1500, 2990]) func aLineOfALongTextThatWasJustOpenedIsInTheMiddle(line: Int) throws {
+        let dir = try TempDir()
+        let controller = EditorController()
+        controller.container.frame = NSRect(x: 0, y: 0, width: 900, height: 500)
+        controller.container.layoutSubtreeIfNeeded()
+        let text = (1...3000).map { "let line\($0) = \($0)\n" }.joined()
+        let document = try open(dir, "long.swift", text)
+        controller.reveal(document, line: line, column: 4, length: 4)
+
+        let layoutManager = try #require(controller.textView.layoutManager)
+        func distanceFromTheMiddle() -> CGFloat {
+            let glyph = layoutManager.glyphIndexForCharacter(at: controller.textView.selectedRange().location)
+            let row = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            return row.midY + controller.textView.textContainerOrigin.y - controller.textView.visibleRect.midY
+        }
+        // The first lines and the last ones cannot come that far
+        let limit = line == 1500 || line == 300 ? 20 : controller.textView.visibleRect.height / 2
+        #expect(abs(distanceFromTheMiddle()) < limit)
+        // The rest is laid out later, and moves nothing
+        layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: document.storage.length))
+        #expect(abs(distanceFromTheMiddle()) < limit)
+    }
+
     /// Going to a line (a search result, "go to line") shows the document as it is shown already: the note
     /// that says who changed the current line stays, and git is not asked again
     @Test func goingToALineKeepsTheNoteOnTheCurrentLine() async throws {

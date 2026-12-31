@@ -702,6 +702,8 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBridge {
         textView.openFolds(in: [reached])
         textView.setSelectedRange(range)
         if let layoutManager = textView.layoutManager, let container = textView.textContainer {
+            // Until the rows above it are laid out, the place of a row is an estimate, and a bad one
+            layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(location + 1, target.storage.length)))
             let glyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 0), actualCharacterRange: nil)
             var rect = layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
             if location >= target.storage.length { rect = layoutManager.extraLineFragmentRect }
