@@ -19,7 +19,7 @@ final class IconLibrary {
         }
         /// Reads a stored image and draws it as a bitmap
         var draw: @MainActor (URL) async -> CGImage? = { url in
-            await Task.detached(priority: .userInitiated) { IconBitmap.draw(url) }.value
+            await SVGDrawer.away { IconBitmap.draw(url) }
         }
 
         static let live = Environment()
@@ -119,10 +119,14 @@ final class IconLibrary {
         let slot = slots[stored] ?? {
             let slot = Slot()
             slots[stored] = slot
-            Task { [environment] in
+            // The name is made from what is in the file, so a bitmap that was kept under it is this image
+            slot.image = builtIn.kept(stored, scale: IconBitmap.scale)
+            guard slot.image == nil else { return slot }
+            Task { [environment, builtIn] in
                 let image = await environment.draw(store.url(of: stored))
                 slot.image = image
                 slot.failed = image == nil
+                if let image { builtIn.keep(image, as: stored) { store.isIntact(stored) } }
             }
             return slot
         }()
@@ -137,9 +141,15 @@ enum IconBitmap {
     static let points: CGFloat = 16
     static let scale: CGFloat = 2
 
-    nonisolated static func draw(_ url: URL) -> CGImage? {
-        guard let data = try? Data(contentsOf: url), data.count <= IconStore.imageLimit,
-              let image = NSImage(data: data), image.isValid, image.size.width > 0, image.size.height > 0 else { return nil }
+    /// A set of icons can be from anybody, and a small file can be a picture of any size, a PNG as well: none is drawn in
+    /// this process
+    nonisolated static func draw(_ url: URL, program: URL? = Bundle.main.executableURL) -> CGImage? {
+        guard let stored = try? Data(contentsOf: url), stored.count <= IconStore.imageLimit else { return nil }
+        return SVGDrawer.picture(of: stored, asIcon: true, program: program).flatMap(square)
+    }
+
+    nonisolated static func square(_ data: Data) -> CGImage? {
+        guard let image = NSImage(data: data), image.isValid, image.size.width > 0, image.size.height > 0 else { return nil }
         let side = Int(points * scale)
         guard let context = context(side: side) else { return nil }
         // The whole image, in its own proportions, in the middle of the square

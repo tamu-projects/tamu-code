@@ -7,6 +7,7 @@ import AppKit
 /// edits in its other tabs. The process watches itself: it ends when it has taken more than it may.
 enum SVGDrawer {
     static let argument = "--draw-svg"
+    private static let iconArgument = "--icon"
     /// In seconds, also of waiting: for a font that the system fetches first, for one. An SVG of 4 MB took 0.4; one of
     /// 1 MB in which every shape covers the others, 4.9.
     private static let timeLimit: UInt32 = 20
@@ -15,20 +16,31 @@ enum SVGDrawer {
     /// In pixels: more than the pane has on most screens
     private static let longestSide: CGFloat = 4096
 
-    static let live: @MainActor @Sendable (Data) async -> Data? = { svg in
-        await Task.detached(priority: .userInitiated) { picture(of: svg) }.value
+    /// A few at a time in the whole app, on threads that nothing else waits for
+    private static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 6
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    static func away<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+        await withCheckedContinuation { done in queue.addOperation { done.resume(returning: work()) } }
     }
 
+    static let live: @MainActor @Sendable (Data) async -> Data? = { svg in await away { picture(of: svg) } }
+
     /// The picture as a PNG that knows its size in points; nil when the text is no SVG, or takes too much to draw.
-    /// Blocks: call it off the main thread.
-    static func picture(of svg: Data, program: URL? = Bundle.main.executableURL) -> Data? {
+    /// `asIcon` makes it an icon as `IconBitmap` draws one. Blocks: call it in `away`.
+    static func picture(of svg: Data, asIcon: Bool = false, program: URL? = Bundle.main.executableURL) -> Data? {
+        guard let program else { return nil }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = program
-        process.arguments = [argument]
+        process.arguments = asIcon ? [argument, iconArgument] : [argument]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        guard program != nil, (try? process.run()) != nil else { return nil }
+        guard (try? process.run()) != nil else { return nil }
         let text = input.fileHandleForWriting
         // It can be gone before it has read everything: that is an error here, not a signal that ends the app
         _ = fcntl(text.fileDescriptor, F_SETNOSIGPIPE, 1)
@@ -53,6 +65,9 @@ enum SVGDrawer {
     }
 
     private static func draw(_ svg: Data) -> Data? {
+        if CommandLine.arguments.dropFirst(2).first == iconArgument {
+            return IconBitmap.square(svg).flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+        }
         guard let image = NSImage(data: svg), image.isValid, image.size.width > 0, image.size.height > 0 else { return nil }
         let size = image.size, scale = min(2, longestSide / max(size.width, size.height))
         let width = max(Int((size.width * scale).rounded()), 1), height = max(Int((size.height * scale).rounded()), 1)

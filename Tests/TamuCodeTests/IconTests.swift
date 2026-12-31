@@ -510,7 +510,7 @@ private func svg(_ color: String) -> String {
         // One image is read once however many rows show it
         #expect(h.draws.arrivals == 1)
         #expect(h.drawn.urls == [h.store.url(of: try #require(h.library.index.rules.first?.image))])
-        h.draws.release(0, IconBitmap.draw(image))
+        h.draws.release(0, IconBitmap.draw(image, program: builtProgram))
         try await drain { self.isImage(h.library.file("main.py", light: false)) }
         #expect(isOwn(h.library.file("main.rb", light: false)))
     }
@@ -559,12 +559,41 @@ private func svg(_ color: String) -> String {
         #expect(!library.isBusy)
         #expect(isOwn(library.file("main.py", light: false)))
     }
+
+    /// Drawing an SVG takes a process of its own, a few hundredths of a second for every image: once is enough
+    @Test func anImageThatWasDrawnIsReadFromTheCacheInTheNextLaunch() async throws {
+        let vault = try TempDir(), source = try TempDir(), caches = try TempDir()
+        let store = IconStore(directory: vault.path("Icons"))
+        #expect(store.add(.fileExtension, "py", image: try source.file("py.svg", svg("blue"))).failure == nil)
+        let picture = try #require(IconBitmap.draw(source.path("py.svg"), program: builtProgram))
+        var draws = 0
+        for _ in 1...2 {
+            var environment = IconLibrary.Environment()
+            environment.work = { $0() }
+            environment.draw = { _ in
+                draws += 1
+                return picture
+            }
+            let library = IconLibrary(store: store, cache: IconCache(directory: caches.url, stamp: "one"), environment: environment)
+            library.load()
+            try await drain { self.isImage(library.file("main.py", light: false)) }
+            let stored = try #require(library.index.rules.first?.image)
+            try await settle { library.builtIn.kept(stored, scale: 2) != nil } // written away from the main thread
+        }
+        #expect(draws == 1)
+        // A damaged image may look like anything, and what was drawn from it is not kept
+        let stored = try #require(store.load().rules.first?.image)
+        #expect(store.isIntact(stored))
+        try Data(svg("red").utf8).write(to: store.url(of: stored))
+        #expect(!store.isIntact(stored))
+        #expect(!store.isIntact("missing.svg"))
+    }
 }
 
 @Suite struct IconBitmapTests {
     @Test func aStoredImageIsDrawnAtTheSizeOfAnIcon() throws {
         let dir = try TempDir()
-        let image = try #require(IconBitmap.draw(try dir.file("a.svg", svg("red"))))
+        let image = try #require(IconBitmap.draw(try dir.file("a.svg", svg("red")), program: builtProgram))
         #expect(image.width == 32)
         #expect(image.height == 32)
         // Not an empty bitmap: the middle is red
@@ -575,12 +604,24 @@ private func svg(_ color: String) -> String {
         #expect(data[middle + 3] == 255)
         // A wide image keeps its proportions: above and below it nothing is drawn
         let wide = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 8\"><rect width=\"32\" height=\"8\" fill=\"red\"/></svg>"
-        let fitted = try #require(IconBitmap.draw(try dir.file("wide.svg", wide)))
+        let fitted = try #require(IconBitmap.draw(try dir.file("wide.svg", wide), program: builtProgram))
         let pixels = try #require(fitted.dataProvider?.data as Data?)
         #expect(pixels[2 * fitted.bytesPerRow + 16 * 4 + 3] == 0)
         #expect(pixels[16 * fitted.bytesPerRow + 16 * 4 + 3] == 255)
 
-        #expect(IconBitmap.draw(try dir.file("broken.svg", "not an image")) == nil)
-        #expect(IconBitmap.draw(dir.path("missing.svg")) == nil)
+        #expect(IconBitmap.draw(try dir.file("broken.svg", "not an image"), program: builtProgram) == nil)
+        #expect(IconBitmap.draw(dir.path("missing.svg"), program: builtProgram) == nil)
+        // Nothing is drawn in this process, a PNG no more than an SVG
+        let png = try #require(SVGDrawer.picture(of: Data(svg("red").utf8), program: builtProgram))
+        #expect(IconBitmap.draw(try dir.file("a.png", png), program: builtProgram) != nil)
+        #expect(IconBitmap.draw(dir.path("a.png"), program: nil) == nil)
+        #expect(IconBitmap.draw(dir.path("a.svg"), program: nil) == nil)
+    }
+
+    /// A set of icons can be from anybody. One like this would take the app with it at every launch, also under a name that
+    /// is not its own.
+    @Test(arguments: ["a.svg", "a.png"]) func anIconThatTakesTooMuchIsGivenUp(name: String) throws {
+        let dir = try TempDir()
+        #expect(IconBitmap.draw(try dir.file(name, endlessSVG), program: builtProgram) == nil)
     }
 }

@@ -298,7 +298,7 @@ import TamuCore
         try await drain { draws.arrivals == 1 }
         // Known, and not here yet: nothing shows, not another icon
         try await drain { (try? h.cell("a.txt"))?.imageView?.image == nil }
-        draws.release(0, IconBitmap.draw(source.path("t.svg")))
+        draws.release(0, IconBitmap.draw(source.path("t.svg"), program: builtProgram))
         try await drain { (try? h.cell("a.txt"))?.imageView?.image != nil && (try? h.cell("b.txt"))?.imageView?.image != nil }
     }
 

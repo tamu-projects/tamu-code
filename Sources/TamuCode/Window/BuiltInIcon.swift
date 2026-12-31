@@ -66,12 +66,9 @@ final class BuiltInIconImages {
     func image(_ icon: BuiltInIcon, theme: Theme, scale: CGFloat) -> CGImage? {
         let key = Key(icon: icon, color: theme.color(of: icon), scale: scale)
         if let image = images[key] { return image }
-        let image = kept(key) ?? {
+        let image = kept(key.name, scale: scale) ?? {
             let image = Self.draw(icon, theme: theme, scale: scale)
-            if let cache, let pixels = image.flatMap(IconBitmap.pixels) {
-                let name = key.name
-                write { cache.keep(pixels, as: name) }
-            }
+            if let image { keep(image, as: key.name) }
             return image
         }()
         images[key] = image
@@ -87,10 +84,15 @@ final class BuiltInIconImages {
 
     /// Read here and now, on the main thread: a few kilobytes, in less time than drawing the icon would take,
     /// and no row shows without its icon first
-    private func kept(_ key: Key) -> CGImage? {
+    func kept(_ name: String, scale: CGFloat) -> CGImage? {
         guard let cache else { return nil }
-        let side = Self.side(key.scale)
-        return cache.pixels(key.name, count: IconBitmap.byteCount(side: side)).flatMap { IconBitmap.image($0, side: side) }
+        let side = Self.side(scale)
+        return cache.pixels(name, count: IconBitmap.byteCount(side: side)).flatMap { IconBitmap.image($0, side: side) }
+    }
+
+    func keep(_ image: CGImage, as name: String, if isWorthIt: @escaping @Sendable () -> Bool = { true }) {
+        guard let cache, let pixels = IconBitmap.pixels(image) else { return }
+        write { if isWorthIt() { cache.keep(pixels, as: name) } }
     }
 
     private static func side(_ scale: CGFloat) -> Int { Int((IconBitmap.points * scale).rounded(.up)) }

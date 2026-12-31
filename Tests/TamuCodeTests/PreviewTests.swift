@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 import TamuCore
+import Synchronization
 @testable import TamuCode
 
 /// Counts the previews that were made and remembers the texts they were made from
@@ -193,12 +194,9 @@ private final class Renders {
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>
         """
 
-    /// The app as it was built for the tests: in here the running program is another one
     private static func draw(_ svg: Data) async -> Data? {
-        let program = Bundle(for: BundleMark.self).bundleURL.deletingLastPathComponent().appendingPathComponent("TamuCode")
-        return await Task.detached { SVGDrawer.picture(of: svg, program: program) }.value
+        await SVGDrawer.away { SVGDrawer.picture(of: svg, program: builtProgram) }
     }
-    private final class BundleMark {}
 
     @Test func theImageViewerDrawsAnSVGFromItsText() async throws {
         let viewer = ImageViewer(draw: Self.draw)
@@ -235,14 +233,27 @@ private final class Renders {
         gate.release(2, nil)
     }
 
-    /// Ten elements that each use ten others, nine times over. In the app this took all the memory there was, and never
-    /// came to an end: the process that draws it gives up.
+    /// In the app this took all the memory there was: the process that draws it gives up
     @Test func anSVGThatTakesTooMuchIsGivenUp() async {
-        var text = #"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="9" height="9"><defs><g id="a0"><rect width="5" height="5"/></g>"#
-        for level in 1...9 {
-            text += "<g id=\"a\(level)\">" + String(repeating: "<use xlink:href=\"#a\(level - 1)\"/>", count: 10) + "</g>"
+        #expect(await Self.draw(Data(endlessSVG.utf8)) == nil)
+    }
+
+    /// Many tabs and a whole set of icons can ask at once
+    @Test func onlyAFewAreDrawnAtATime() async {
+        let running = Mutex((now: 0, most: 0))
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<40 {
+                group.addTask {
+                    await SVGDrawer.away {
+                        running.withLock { $0.now += 1; $0.most = max($0.most, $0.now) }
+                        usleep(5_000)
+                        running.withLock { $0.now -= 1 }
+                    }
+                }
+            }
         }
-        #expect(await Self.draw(Data((text + "</defs><use xlink:href=\"#a9\"/></svg>").utf8)) == nil)
+        #expect(running.withLock { $0.most } <= 6)
+        #expect(running.withLock { $0.now } == 0)
     }
 
     @Test func whatCannotBeDrawnComesBackAsNothing() async {
@@ -250,8 +261,8 @@ private final class Renders {
         #expect(await Self.draw(Data()) == nil)
         // A process that ends without reading what it is given, more than a pipe holds
         let long = Data(repeating: 0x20, count: 1 << 20)
-        #expect(await Task.detached { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/usr/bin/false")) }.value == nil)
-        #expect(await Task.detached { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/nothing/here")) }.value == nil)
+        #expect(await SVGDrawer.away { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/usr/bin/false")) } == nil)
+        #expect(await SVGDrawer.away { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/nothing/here")) } == nil)
     }
 
     @Test func theTableViewerShowsHeaderRowsAndShortRows() {

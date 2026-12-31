@@ -6,6 +6,8 @@ import Foundation
 ///
 /// Nothing here is needed: whatever is missing is drawn again. So nothing is ever reported, and a file that
 /// cannot be read or written is as good as none.
+/// The bitmaps of the user's icons are here too: an SVG among them takes a process of its own to draw. The images they
+/// were drawn from are in the `IconStore`.
 /// - It lies in the user's Caches folder, which the system and the user may empty at any time.
 /// - What the bitmaps depend on beyond their own names is in the stamp (`stamp(executable:)`). Each stamp has a
 ///   folder of its own, so bitmaps from another version are never shown.
