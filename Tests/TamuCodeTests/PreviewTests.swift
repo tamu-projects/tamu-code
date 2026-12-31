@@ -193,16 +193,65 @@ private final class Renders {
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>
         """
 
-    @Test func theImageViewerDrawsAnSVGFromItsText() throws {
-        let viewer = ImageViewer()
+    /// The app as it was built for the tests: in here the running program is another one
+    private static func draw(_ svg: Data) async -> Data? {
+        let program = Bundle(for: BundleMark.self).bundleURL.deletingLastPathComponent().appendingPathComponent("TamuCode")
+        return await Task.detached { SVGDrawer.picture(of: svg, program: program) }.value
+    }
+    private final class BundleMark {}
+
+    @Test func theImageViewerDrawsAnSVGFromItsText() async throws {
+        let viewer = ImageViewer(draw: Self.draw)
         #expect(viewer.image == nil)
         viewer.show(.image(Data(svg.utf8)), language: .en)
+        try await settle { viewer.image != nil }
         let drawn = try #require(viewer.image)
-        #expect(drawn.size == NSSize(width: 20, height: 10))
+        #expect(abs(drawn.size.width - 20) < 0.01 && abs(drawn.size.height - 10) < 0.01)
+        #expect(drawn.representations.first?.pixelsWide == 40) // sharp on a Retina display
+    }
 
-        // Half-typed, it is not an image: the last one that was stays up
-        viewer.show(.image(Data("<svg xmlns=".utf8)), language: .en)
-        #expect(viewer.image === drawn)
+    /// Half-typed, it is not an image: the last one that was stays up. While one is drawn, however long that takes, the
+    /// others wait, and of those only the last is drawn.
+    @Test func ofTheTextsThatComeWhileOneIsDrawnOnlyTheLastIsDrawn() async throws {
+        let picture = try #require(await Self.draw(Data(svg.utf8)))
+        let gate = Gate<Data?>()
+        var texts: [String] = []
+        let viewer = ImageViewer { svg in
+            texts.append(String(decoding: svg, as: UTF8.self))
+            return await gate.wait()
+        }
+        for text in ["one", "two", "three"] { viewer.show(.image(Data(text.utf8)), language: .en) }
+        try await drain { gate.arrivals == 1 }
+        #expect(viewer.image == nil)
+        gate.release(0, picture)
+        try await drain { gate.arrivals == 2 }
+        #expect(texts == ["one", "three"])
+        let first = try #require(viewer.image)
+        gate.release(1, nil)
+        await drain()
+        #expect(viewer.image === first)
+        viewer.show(.image(Data("four".utf8)), language: .en)
+        try await drain { gate.arrivals == 3 }
+        gate.release(2, nil)
+    }
+
+    /// Ten elements that each use ten others, nine times over. In the app this took all the memory there was, and never
+    /// came to an end: the process that draws it gives up.
+    @Test func anSVGThatTakesTooMuchIsGivenUp() async {
+        var text = #"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="9" height="9"><defs><g id="a0"><rect width="5" height="5"/></g>"#
+        for level in 1...9 {
+            text += "<g id=\"a\(level)\">" + String(repeating: "<use xlink:href=\"#a\(level - 1)\"/>", count: 10) + "</g>"
+        }
+        #expect(await Self.draw(Data((text + "</defs><use xlink:href=\"#a9\"/></svg>").utf8)) == nil)
+    }
+
+    @Test func whatCannotBeDrawnComesBackAsNothing() async {
+        #expect(await Self.draw(Data("not an SVG".utf8)) == nil)
+        #expect(await Self.draw(Data()) == nil)
+        // A process that ends without reading what it is given, more than a pipe holds
+        let long = Data(repeating: 0x20, count: 1 << 20)
+        #expect(await Task.detached { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/usr/bin/false")) }.value == nil)
+        #expect(await Task.detached { SVGDrawer.picture(of: long, program: URL(fileURLWithPath: "/nothing/here")) }.value == nil)
     }
 
     @Test func theTableViewerShowsHeaderRowsAndShortRows() {
@@ -255,10 +304,10 @@ private final class Renders {
         var access = FileAccess()
         let logo = Tab(location: access.open(try dir.file("logo.svg", svg)), environment: .quiet)
         logo.load()
-        let controller = ViewerController()
-        logo.setMode(.split)
+        let controller = ViewerController(drawSVG: Self.draw)
         try await drain { logo.preview?.content != nil }
         controller.show(logo, language: .en)
-        #expect((controller.viewer(of: logo) as? ImageViewer)?.image != nil)
+        let viewer = try #require(controller.viewer(of: logo) as? ImageViewer)
+        try await settle { viewer.image != nil }
     }
 }

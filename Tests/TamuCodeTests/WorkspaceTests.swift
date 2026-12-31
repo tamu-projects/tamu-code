@@ -502,12 +502,17 @@ final class WorkspaceHarness {
         let broken = try h.open("broken.svg", "<svg>\0</svg>")
         #expect(broken.mode == .editor)
         #expect(!broken.showsViewer)
-        // A long one takes a while to draw: only when the user asks for it
-        let text = "<svg>" + String(repeating: " ", count: Tab.besideLimit) + "</svg>"
-        let long = try h.open("long.svg", text)
-        #expect(long.mode == .editor)
-        h.workspace.perform(.toggleSplitPreview)
-        #expect(long.mode == .split)
+        // Nor when it stops being text later: the picture from before is not left standing
+        h.workspace.setMode(.split, of: logo)
+        h.workspace.activate(logo)
+        try Data("<svg>\0</svg>".utf8).write(to: logo.url)
+        h.workspace.appBecameActive()
+        #expect(logo.document?.content == .binary)
+        #expect(!logo.showsViewer)
+        try Data("<svg/>".utf8).write(to: logo.url)
+        h.workspace.appBecameActive()
+        #expect(logo.showsViewer)
+        h.workspace.activate(broken)
 
         // Behind another tab nothing is read, so nothing is shown either until its turn comes
         h.relaunch()

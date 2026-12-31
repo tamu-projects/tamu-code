@@ -13,7 +13,7 @@ struct TabContentView: View {
         // The two halves keep their places in the view tree, so switching between "preview" and "side by side"
         // does not rebuild the viewer
         HStack(spacing: 0) {
-            if let document = tab.document, tab.mode != .preview {
+            if let document = tab.document, tab.mode != .preview || !tab.showsViewer {
                 if document.content == .text {
                     EditorView(tab: tab, document: document,
                                appearance: theme.editor(fontSize: workspace.settings.editorFontSize,

@@ -12,10 +12,6 @@ import TamuCore
 final class Tab: Identifiable {
     enum Mode: String, Sendable { case editor, preview, split }
 
-    /// A longer text (in UTF-16 units) opens in the editor alone, be its picture worth showing: that is drawn on the main
-    /// thread, and nobody has asked for it yet. A million took 0.2 s with small shapes and 1.4 s with large ones.
-    nonisolated static let besideLimit = 1_000_000
-
     let id = UUID()
     let location: DocumentLocation
     /// How the file can be shown other than as text; nil for a file that is only edited
@@ -86,7 +82,7 @@ final class Tab: Identifiable {
         document.savedSelection = NSRange(location: unreadCursor, length: 0)
         preview = viewer.map { PreviewModel(document: document, kind: $0, environment: environment) }
         self.document = document
-        if viewer?.opensBesideText == true, document.storage.length <= Self.besideLimit { setMode(.split) }
+        if viewer?.opensBesideText == true { setMode(.split) }
         return true
     }
 
@@ -132,6 +128,7 @@ final class Tab: Identifiable {
 
     /// The editor is on screen (alone or next to the preview) with text in it
     var showsEditor: Bool { document?.content == .text && mode != .preview }
-    /// The viewer is on screen (alone or next to the editor)
-    var showsViewer: Bool { viewer != nil && mode != .editor }
+    /// The viewer is on screen (alone or next to the editor). A text that cannot be read as one any more has no preview
+    /// either: what is left of it would be the one from before.
+    var showsViewer: Bool { mode != .editor && (canPreview || !isText) }
 }

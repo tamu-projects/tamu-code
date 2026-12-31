@@ -63,7 +63,7 @@ The file name's extension decides how a file is shown.
 | HTML | `html`, `htm` | text in the editor, with a preview as a page |
 | Markdown | `md`, `markdown` | text in the editor, with a preview as a page |
 | CSV | `csv` | text in the editor, with a preview as a table (up to 20,000 rows and 200 columns) |
-| SVG | `svg` | text in the editor, with its image next to it (longer than 1,000,000 characters: the editor alone at first) |
+| SVG | `svg` | text in the editor, with its image next to it |
 | Images | `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` | an image (view only) |
 | PDF | `pdf` | pages (view only) |
 | Office documents | `xlsx`, `docx` | the system's Quick Look preview (view only) |
@@ -91,7 +91,7 @@ Mermaid runs apart from the preview, where requests to the network are blocked a
 
 ## Weight
 
-Staying light comes before features. These are the goals, for one project with no viewer open, and what was measured last (December 2026, a MacBook Pro with an M5 Pro, medians, with the app in front). Three of the five are missed at the moment.
+Staying light comes before features. These are the goals, for one project with no viewer open, and what was measured last (December 2026, the executable in January 2027; a MacBook Pro with an M5 Pro, medians, with the app in front). Three of the five are missed at the moment.
 
 | | Goal | Measured |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ Staying light comes before features. These are the goals, for one project with n
 | Launch with a folder | 275 ms | 281 ms (missed) |
 | Memory with a folder open | 36 MB | 36.6 MB (missed) |
 | Memory with a file shown in the editor | 60 MB | 62.2 MB (missed) |
-| Executable | 3.2 MB | 3.18 MB |
+| Executable | 3.2 MB | 3.20 MB |
 
 ## Requirements
 

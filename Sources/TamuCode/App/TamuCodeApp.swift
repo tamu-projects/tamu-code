@@ -1,6 +1,14 @@
 import SwiftUI
 
+/// Where the program starts: as the app, or as the process that draws one SVG for it
 @main
+enum Launch {
+    @MainActor static func main() {
+        if CommandLine.arguments.dropFirst().first == SVGDrawer.argument { SVGDrawer.run() }
+        TamuCodeApp.main()
+    }
+}
+
 struct TamuCodeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 

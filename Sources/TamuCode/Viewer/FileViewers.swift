@@ -10,6 +10,10 @@ import TamuCore
 @MainActor
 final class ImageViewer: PreviewViewer, FileViewer {
     private let imageView = NSImageView()
+    /// Makes a picture of an SVG. One at a time: of those that come meanwhile only the last is drawn.
+    private let draw: @MainActor (Data) async -> Data?
+    private var isDrawing = false
+    private var waiting: Data?
     var view: NSView { imageView }
     var image: NSImage? { imageView.image }
 
@@ -20,8 +24,9 @@ final class ImageViewer: PreviewViewer, FileViewer {
         imageView.image = image
     }
 
-    /// Empty until `show` is given an image
-    init() {
+    /// Empty until `show` is given an SVG
+    init(draw: @escaping @MainActor (Data) async -> Data? = SVGDrawer.live) {
+        self.draw = draw
         imageView.imageScaling = .scaleProportionallyDown
         imageView.animates = true
         // The image view would otherwise ask for the image's size and push the window apart
@@ -33,8 +38,23 @@ final class ImageViewer: PreviewViewer, FileViewer {
 
     /// While an SVG is being typed it is often not an image; the last one that was stays up until it is again
     func show(_ content: PreviewContent, language: AppLanguage) {
-        guard case .image(let data) = content, let image = Self.drawable(NSImage(data: data)) else { return }
-        imageView.image = image
+        guard case .image(let svg) = content else { return }
+        waiting = svg
+        drawNext()
+    }
+
+    private func drawNext() {
+        guard !isDrawing, let svg = waiting else { return }
+        waiting = nil
+        isDrawing = true
+        let draw = draw
+        Task { [weak self] in
+            let picture = await draw(svg)
+            guard let self else { return }
+            self.isDrawing = false
+            if let image = Self.drawable(picture.flatMap { NSImage(data: $0) }) { self.imageView.image = image }
+            self.drawNext()
+        }
     }
 
     func reload(_ file: URL) {

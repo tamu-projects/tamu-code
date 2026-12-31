@@ -43,11 +43,14 @@ final class ViewerController: ViewerBridge {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private let blocker: NetworkBlocker
     private let drawer: DiagramDrawer
+    private let drawSVG: @MainActor (Data) async -> Data?
 
     /// `blocker` holds the rules that keep web previews off the network; tests hand one that keeps them in
-    /// a temporary folder, and a `drawer` with other limits
-    init(blocker: NetworkBlocker = NetworkBlocker(), drawer: DiagramDrawer? = nil) {
+    /// a temporary folder, a `drawer` with other limits, and a `drawSVG` that is not this program started again
+    init(blocker: NetworkBlocker = NetworkBlocker(), drawer: DiagramDrawer? = nil,
+         drawSVG: @escaping @MainActor (Data) async -> Data? = SVGDrawer.live) {
         self.blocker = blocker
+        self.drawSVG = drawSVG
         self.drawer = drawer ?? DiagramDrawer(blocker: blocker)
     }
 
@@ -132,7 +135,7 @@ final class ViewerController: ViewerBridge {
         case .pdf: PDFViewer(file: file)
         case .office: OfficeViewer(file: file)
         // The previews start empty and are filled from the tab's preview model
-        case .svg: ImageViewer()
+        case .svg: ImageViewer(draw: drawSVG)
         case .csv: TableViewer()
         case .html: WebViewer(location: tab.location, blocker: blocker)
         case .markdown: markdownViewer(for: tab)
