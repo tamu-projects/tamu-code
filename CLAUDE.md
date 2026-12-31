@@ -30,6 +30,7 @@ swift test --filter GraphLayoutTests
 - `swift run TamuCode`：起動。後ろにフォルダとファイルを並べられる。前回のプロジェクトを戻し、渡したものを表に出す。
 - `scripts/bundle.sh`：`dist/TamuCode.app` を作る（ad-hoc 署名）。既定は release で、`debug` を渡すとデバッグビルド。
 - `scripts/make-icon.sh`：`design/TamuCode.icon` から `scripts/AppIcon.icns` を作る（Icon Composer が必要）。アイコンを編集したら実行してコミットする。
+- `scripts/make-logos.sh`：`design/logos` の言語とツールのロゴを圧縮し、`Sources/TamuCode/Window/LogoData.swift` を作る。ロゴを足すか変えたら実行し、両方をコミットする。足してよいのは、持ち主が許可を求めていないものだけ（条件と出どころは `design/logos/README.md`）。
 
 ## 構成
 
@@ -55,4 +56,4 @@ swift test --filter GraphLayoutTests
 
 - 起動：275 ms 以下（何も開かない起動と、フォルダだけを開く起動）
 - メモリ（footprint）：フォルダを開いただけで 36 MB 以下、エディタでテキストを 1 つ表示して 60 MB 以下
-- 実行ファイル：`strip -x` 後 3 MB 以下
+- 実行ファイル：`strip -x` 後 3.2 MB 以下

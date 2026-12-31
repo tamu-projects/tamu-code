@@ -14,7 +14,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 
 - Syntax highlighting ([languages](#supported-files)), automatic indentation, line editing commands, bracket matching, and thin guides down the levels of indentation.
 - Line numbers, and markers for the lines that differ from the Git index.
-- Long lines are wrapped in Markdown and plain text, and go on to the right in code. A setting changes that, and ⌥Z switches it for one tab. The later rows of a wrapped line begin at its indentation.
+- Long lines are wrapped in Markdown, LaTeX, Typst and plain text, and go on to the right in code. A setting changes that, and ⌥Z switches it for one tab. The later rows of a wrapped line begin at its indentation.
 - Folding of blocks of code (by indentation, in any language) and of the sections of a Markdown file: with the arrow that shows next to the line number under the pointer, or with Fold ⌥⌘[ and Unfold ⌥⌘]. An edit that would remove or replace folded lines only opens them the first time, so that nothing goes away unseen.
 - Files are saved through a temporary file. When another app has changed the file in the meantime, saving asks before it overwrites the change.
 
@@ -34,7 +34,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 
 ### Files, search and commands
 
-- A file tree with icons by file type. What Git ignores is dimmed, and what is not committed has a color of its own and a letter at the end of the row: `M` modified, `A` added, `U` untracked, `!` in conflict. A dot marks a folder with changes in it.
+- A file tree with icons by file type: the logo of the language or tool where its owner allows that, and otherwise letters or a symbol in its color. Tests have a flask in the color of their language, told by the names the common test tools go by (`App.test.tsx`, `UserTest.php`, `test_main.py`). What Git ignores is dimmed, and what is not committed has a color of its own and a letter at the end of the row: `M` modified, `A` added, `U` untracked, `!` in conflict. A dot marks a folder with changes in it.
 - New file, new folder, rename and move to the Trash on a secondary click, and moving by dragging an entry onto a folder. Nothing that exists is replaced, nothing is deleted for good, and the tabs of a renamed or moved file follow it. The same menu copies the path and opens the file in its default app.
 - Quick Open ⌘P, the command palette ⇧⌘P, Go to Line ⌃G, and project-wide search ⇧⌘F.
 - The sidebar is shown and hidden by the button at the left of the title bar, by ⌘B, or by moving two fingers sideways on the trackpad where nothing under the pointer scrolls that way.
@@ -51,7 +51,7 @@ A lightweight code editor and file viewer for macOS, written in Swift with no th
 ### Settings and the rest of the system
 
 - Light or dark, English or Japanese, the font size, and keyboard shortcuts that are changed by recording a key. All settings are in [a JSON file](#settings-file) that can be changed from outside the app as well.
-- Your own icons for a file name, an extension or a folder name (SVG or PNG), or a whole set read from a folder: an icon theme of VS Code, or images named after what they stand for (`py.svg`, `folder-src.svg`, `folder-src-open.svg`). They are copied into the app's folder in Application Support. The app itself comes with no such images.
+- Your own icons for a file name, an extension or a folder name (SVG or PNG), or a whole set read from a folder: an icon theme of VS Code, or images named after what they stand for (`py.svg`, `folder-src.svg`, `folder-src-open.svg`). They are copied into the app's folder in Application Support, and come before the app's own.
 - Two items in the Finder menu for folders (under Quick Actions or Services): "Open in TamuCode" and "Open in New TamuCode Window". They need the app bundle: `swift run` does not add them.
 
 ## Supported files
@@ -71,7 +71,11 @@ The file name's extension decides how a file is shown.
 | Any other text | | text in the editor |
 
 - Text files open up to 20 MB, in UTF-8, UTF-16 (with a byte order mark), Shift_JIS, EUC-JP, ISO-2022-JP or Latin-1.
-- Syntax highlighting: Swift, Python, JavaScript, TypeScript, JSON, C, C++, Objective-C, Go, Rust, Java, Kotlin, Ruby, Shell, YAML, TOML, Terraform, HTML and XML, CSS, SCSS, Less, SQL, Markdown, Dockerfile and Makefile.
+- Syntax highlighting:
+  - Swift, Objective-C, C, C++, C#, F#, Visual Basic, Go, Rust, Zig, D, Java, Kotlin, Scala, Groovy (Gradle), Dart, Python, PHP, Ruby, Crystal, Perl, Raku, Lua, R, Julia, MATLAB, Elixir, Gleam, Erlang, Haskell, PureScript, Elm, OCaml, Clojure, Lisp, Scheme, Nim, Pascal, Ada, Fortran, COBOL, Haxe, GDScript, Solidity, Assembly, Verilog, VHDL and the shader languages
+  - JavaScript and TypeScript, with JSX and TSX; HTML, XML, CSS, SCSS, Less, Stylus; Vue, Svelte and Astro; the templates of Blade, ERB, EJS, JSP, Razor, EEx, Twig, Jinja, Liquid, Handlebars, Pug and Haml. Code in a page (PHP, a script, a style, an expression in braces) is read in its own language.
+  - Shell, PowerShell, Batch, Awk, Tcl, Vim Script, AppleScript; SQL, GraphQL, Protocol Buffers, Prisma; Markdown, LaTeX, Typst; Gherkin and diffs
+  - JSON, YAML, TOML, INI, `.env`, nginx, Apache, Caddy, HAProxy, Terraform, Bicep, Nix, Dockerfile, Makefile, CMake, Bazel. The configuration of nginx and Apache is told by its name or by its folder (`nginx/conf.d/default.conf`).
 
 ## What a preview may do
 
@@ -95,7 +99,7 @@ Staying light comes before features. These are the goals, for one project with n
 | Launch with a folder | 275 ms | 281 ms (missed) |
 | Memory with a folder open | 36 MB | 36.6 MB (missed) |
 | Memory with a file shown in the editor | 60 MB | 62.2 MB (missed) |
-| Executable | 3 MB | 2.9 MB |
+| Executable | 3.2 MB | 3.1 MB |
 
 ## Requirements
 
@@ -146,7 +150,7 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 | `language` | `"en"`, `"ja"` | the system's language |
 | `editorFontSize` | a number from 8 to 40 | 13 |
 | `indentGuides` | `true`, `false` (the thin lines down the levels of indentation in the editor) | `true` |
-| `lineWrap` | `"text"` (long lines are wrapped in Markdown and in files of no known language, but not in CSV), `"always"`, `"never"` | `"text"` |
+| `lineWrap` | `"text"` (long lines are wrapped in Markdown, LaTeX, Typst and files of no known language, but not in CSV), `"always"`, `"never"` | `"text"` |
 | `lineBlame` | `true`, `false` (after the line the cursor is on: who last changed it, when, and the commit's summary) | `true` |
 | `autoFetch` | `true`, `false` (fetch from the remote of the open repository every 3 minutes: it brings the remote's branches up to date, and new tags with them, deletes nothing whatever git is set to prune, and never asks for a password; it does not run when the remote is set up to fetch into the repository's own branches or tags) | `false` |
 | `askBeforeGit` | `"unusual"` (Git stays off until you allow it in a repository that has settings, hooks or links of its own that could run commands or change files outside it), `"always"` (in every repository, until you allow it there), `"never"` (Git runs everywhere, with whatever a repository says: open only folders you trust) | `"unusual"` |
@@ -165,6 +169,7 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 - `Sources/TamuCore`: the core, which uses neither AppKit nor SwiftUI (documents, Git, search, syntax highlighting, the contents of the previews).
 - `Sources/TamuCode`: the app (SwiftUI and AppKit).
 - `Tests/TamuCodeTests`: unit tests written with Swift Testing.
+- `design/`: the app's icon, and the logos of languages and tools. `scripts/make-logos.sh` packs the logos into the source.
 - `docs/`: design notes in Japanese. `hardening-scope.md` lists the safety rules that are kept and those that were left out, and `measurements.md` holds the launch, memory and search timings.
 - `CLAUDE.md` and `.claude/rules/`: instructions for coding agents, in Japanese. `.refactor-sweep/` holds the settings of a tool of the author's that cleans up the code.
 
@@ -174,10 +179,11 @@ The settings are kept in a JSON file, so that they can be changed from outside t
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except for the logos of languages and tools in `design/logos` (and packed in `Sources/TamuCode/Window/LogoData.swift`), which belong to their owners. [Their list](design/logos/README.md) has the source and the terms of each.
 
 ## Credits
 
 - The Git logo that marks git's files (`.gitignore` and the like) is redrawn from the [Git Logo](https://git-scm.com/community/logos) by Jason Long, licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/).
-- The other built-in icons are symbols of the system (SF Symbols), letters, and shapes drawn by the app. Swift files carry the system's own symbol for Swift. No image of a company's logo comes with the app: the files written for coding assistants (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the like) carry generic signs, and other logos show only when you bring them yourself as your own icons.
-- Tamu Code is not affiliated with the Git project.
+- The logos of languages and tools mark the files that belong to them, and nothing else. They are trademarks of their owners. [design/logos](design/logos/README.md) lists where each comes from, who made it and on what terms, with the notices they ask for; the app has the list with it as well. "Python" and the Python logos are trademarks of the Python Software Foundation.
+- The other built-in icons are symbols of the system (SF Symbols), letters, and shapes drawn by the app. Swift files carry the system's own symbol for Swift. Where the owner of a logo asks for permission first (React, Vue, Docker, nginx, Microsoft for TypeScript and C#, and others), the files have a letter or a generic symbol in its color, and so have the files written for coding assistants (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the like).
+- Tamu Code is not affiliated with any of these projects or companies.

@@ -14,7 +14,7 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 
 - シンタックスハイライト（[対応言語](#対応しているファイル)）、自動インデント、行単位の編集コマンド、括弧の対応、インデントの段ごとの薄いガイド線。
 - 行番号と、Git のインデックスから変わった行の印。
-- 長い行は、Markdown とプレーンテキストでは折り返し、コードでは右に伸ばす。設定で変えられ、⌥Z でそのタブだけを切り替えられる。折り返した続きは、その行のインデントの位置から始まる。
+- 長い行は、Markdown、LaTeX、Typst、プレーンテキストでは折り返し、コードでは右に伸ばす。設定で変えられ、⌥Z でそのタブだけを切り替えられる。折り返した続きは、その行のインデントの位置から始まる。
 - コードのまとまり（どの言語でもインデントで決まる）と、Markdown の節の折りたたみ。行番号の欄にポインタを重ねると出る矢印か、折りたたむ ⌥⌘[ と展開 ⌥⌘] を使う。畳んだ行を消すか置き換える編集は、1 回目は開くだけなので、見えないまま内容が消えることはない。
 - 保存は一時ファイルを経由する。その間にほかのアプリがファイルを変えていたら、上書きする前に尋ねる。
 
@@ -34,7 +34,7 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 
 ### ファイル、検索、コマンド
 
-- 種類ごとのアイコンが付いたファイルツリー。git が無視するものは暗く出る。未コミットのものは名前の色が変わり、行の右端に文字が付く。変更は `M`、追加は `A`、追跡されていないものは `U`、競合は `!`。変更を含むフォルダには点が付く。
+- 種類ごとのアイコンが付いたファイルツリー。持ち主が認めている言語やツールはそのロゴ、ほかはその色の文字か記号。テストのファイルには、その言語の色のフラスコが付く。主なテストツールの名前の付け方で見分ける（`App.test.tsx`、`UserTest.php`、`test_main.py`）。git が無視するものは暗く出る。未コミットのものは名前の色が変わり、行の右端に文字が付く。変更は `M`、追加は `A`、追跡されていないものは `U`、競合は `!`。変更を含むフォルダには点が付く。
 - 右クリックで新規ファイル、新規フォルダー、名前を変更、ゴミ箱に入れる。項目をフォルダへドラッグすると移動する。既にあるものは置き換えず、完全には削除せず、名前を変えたり動かしたりしたファイルのタブは付いていく。同じメニューから、パスのコピーと、既定のアプリで開くこともできる。
 - Quick Open ⌘P、コマンドパレット ⇧⌘P、行へ移動 ⌃G、プロジェクト全体の検索 ⇧⌘F。
 - サイドバーは、タイトルバーの左のボタン、⌘B、トラックパッドで 2 本指を左右に動かす操作で開閉する。指の操作は、ポインタの下に、その向きへスクロールするものが無いところで効く。
@@ -51,7 +51,7 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 ### 設定と、システムとの連携
 
 - ライトかダークか、英語か日本語か、フォントサイズ、キーを記録して変えられるキーボードショートカット。設定はすべて [JSON のファイル](#設定ファイル)にあり、アプリの外からも変えられる。
-- ファイル名・拡張子・フォルダ名に当てる自分のアイコン（SVG か PNG）。アイコン一式をフォルダからまとめて読み込むこともできる（VS Code のアイコンテーマか、対象の名前を付けた画像。`py.svg`、`folder-src.svg`、`folder-src-open.svg`）。画像は Application Support のアプリのフォルダにコピーする。アプリ自身は、こうした画像を同梱しない。
+- ファイル名・拡張子・フォルダ名に当てる自分のアイコン（SVG か PNG）。アイコン一式をフォルダからまとめて読み込むこともできる（VS Code のアイコンテーマか、対象の名前を付けた画像。`py.svg`、`folder-src.svg`、`folder-src-open.svg`）。画像は Application Support のアプリのフォルダにコピーし、内蔵のアイコンより先に使う。
 - Finder でフォルダを右クリックしたときの 2 つの項目（「クイックアクション」か「サービス」の中）：「TamuCodeで開く」と「TamuCodeの別ウィンドウで開く」。アプリバンドルが必要で、`swift run` では付かない。
 
 ## 対応しているファイル
@@ -71,7 +71,11 @@ Swift 製の、軽量な macOS 用コードエディタ兼ファイルビュー�
 | そのほかのテキスト | | エディタでテキストとして開く |
 
 - テキストは 20 MB まで開ける。文字コードは UTF-8、UTF-16（BOM 付き）、Shift_JIS、EUC-JP、ISO-2022-JP、Latin-1。
-- シンタックスハイライト：Swift、Python、JavaScript、TypeScript、JSON、C、C++、Objective-C、Go、Rust、Java、Kotlin、Ruby、Shell、YAML、TOML、Terraform、HTML と XML、CSS、SCSS、Less、SQL、Markdown、Dockerfile、Makefile。
+- シンタックスハイライト：
+  - Swift、Objective-C、C、C++、C#、F#、Visual Basic、Go、Rust、Zig、D、Java、Kotlin、Scala、Groovy（Gradle）、Dart、Python、PHP、Ruby、Crystal、Perl、Raku、Lua、R、Julia、MATLAB、Elixir、Gleam、Erlang、Haskell、PureScript、Elm、OCaml、Clojure、Lisp、Scheme、Nim、Pascal、Ada、Fortran、COBOL、Haxe、GDScript、Solidity、アセンブリ、Verilog、VHDL、シェーダー言語
+  - JavaScript と TypeScript（JSX と TSX を含む）。HTML、XML、CSS、SCSS、Less、Stylus。Vue、Svelte、Astro。テンプレートは Blade、ERB、EJS、JSP、Razor、EEx、Twig、Jinja、Liquid、Handlebars、Pug、Haml。ページの中のコード（PHP、スクリプト、スタイル、波括弧の中の式）は、それぞれの言語として読む。
+  - シェル、PowerShell、バッチ、Awk、Tcl、Vim Script、AppleScript。SQL、GraphQL、Protocol Buffers、Prisma。Markdown、LaTeX、Typst。Gherkin と差分
+  - JSON、YAML、TOML、INI、`.env`、nginx、Apache、Caddy、HAProxy、Terraform、Bicep、Nix、Dockerfile、Makefile、CMake、Bazel。nginx と Apache の設定は、ファイル名か、入っているフォルダで見分ける（`nginx/conf.d/default.conf`）。
 
 ## プレビューに許していること
 
@@ -95,7 +99,7 @@ Mermaid は、プレビューとは別の、ネットワークへの要求を止
 | 起動（フォルダを開く） | 275 ms | 281 ms（未達） |
 | メモリ（フォルダを開いただけ） | 36 MB | 36.6 MB（未達） |
 | メモリ（エディタでファイルを表示） | 60 MB | 62.2 MB（未達） |
-| 実行ファイル | 3 MB | 2.9 MB |
+| 実行ファイル | 3.2 MB | 3.1 MB |
 
 ## 必要環境
 
@@ -146,7 +150,7 @@ swift test
 | `language` | `"en"`、`"ja"` | システムの言語 |
 | `editorFontSize` | 8 から 40 の数 | 13 |
 | `indentGuides` | `true`、`false`（エディタの、インデントの段ごとの薄いガイド線） | `true` |
-| `lineWrap` | `"text"`（Markdown と、言語の分からないファイルで、長い行を折り返す。CSV は折り返さない）、`"always"`、`"never"` | `"text"` |
+| `lineWrap` | `"text"`（Markdown、LaTeX、Typst と、言語の分からないファイルで、長い行を折り返す。CSV は折り返さない）、`"always"`、`"never"` | `"text"` |
 | `lineBlame` | `true`、`false`（カーソルのある行の後ろに、その行を最後に変更した人、時期、コミットの件名を出す） | `true` |
 | `autoFetch` | `true`、`false`（開いているリポジトリで 3 分ごとにリモートから fetch する。リモートのブランチを最新にし、それに付いた新しいタグを加えるだけで、git の prune の設定にかかわらず何も消さず、パスワードは尋ねない。リモートの設定が、リポジトリ自身のブランチやタグへ取り込む形のときは実行しない） | `false` |
 | `askBeforeGit` | `"unusual"`（コマンドを実行したり外のファイルを書き換えたりしうる設定・フック・リンクを持つリポジトリでは、許可するまで Git を動かさない）、`"always"`（どのリポジトリでも、許可するまで動かさない）、`"never"`（どこでも、リポジトリの設定のとおりに動かす。信頼できるフォルダだけを開くこと） | `"unusual"` |
@@ -165,6 +169,7 @@ swift test
 - `Sources/TamuCore`：中核。AppKit も SwiftUI も使わない（文書、Git、検索、シンタックスハイライト、プレビューの中身）。
 - `Sources/TamuCode`：アプリ本体（SwiftUI と AppKit）。
 - `Tests/TamuCodeTests`：Swift Testing で書いた単体テスト。
+- `design/`：アプリのアイコンと、言語やツールのロゴ。ロゴは `scripts/make-logos.sh` でソースに取り込む。
 - `docs/`：設計メモ（日本語）。`hardening-scope.md` は、守っている安全上の規則と、見送った規則の一覧。`measurements.md` は、起動・メモリ・検索の計測値。
 - `CLAUDE.md` と `.claude/rules/`：コーディング用のエージェントへの指示（日本語）。`.refactor-sweep/` は、作者がコードの整理に使う道具の設定。
 
@@ -174,10 +179,11 @@ swift test
 
 ## ライセンス
 
-[MIT](LICENSE)
+[MIT](LICENSE)。ただし、`design/logos` にある言語とツールのロゴ（圧縮したものが `Sources/TamuCode/Window/LogoData.swift` にある）は、それぞれの持ち主のもの。出どころと条件は[一覧](design/logos/README.md)にある。
 
 ## クレジット
 
 - git のファイル（`.gitignore` など）に付く Git のロゴは、Jason Long による [Git Logo](https://git-scm.com/community/logos) を描き直したもの。[Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) で提供されている。
-- そのほかの内蔵のアイコンは、システムの記号（SF Symbols）、文字、アプリが描く図形である。Swift のファイルには、システムにある Swift の記号を付ける。企業のロゴの画像は同梱しない。コーディング用のアシスタント向けのファイル（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` など）には、汎用の記号を付ける。ほかのロゴは、利用者が自分のアイコンとして持ち込んだときだけ表示される。
-- Tamu Code は、Git プロジェクトと関係がない。
+- 言語とツールのロゴは、それぞれに属するファイルを示すためだけに使う。どれも持ち主の商標である。出どころ、作者、条件と、求められている表示は [design/logos](design/logos/README.md) の一覧にある。同じ一覧をアプリにも入れてある。「Python」と Python のロゴは、Python Software Foundation の商標である。
+- そのほかの内蔵のアイコンは、システムの記号（SF Symbols）、文字、アプリが描く図形である。Swift のファイルには、システムにある Swift の記号を付ける。ロゴの持ち主が事前の許可を求めているもの（React、Vue、Docker、nginx、TypeScript と C# の Microsoft など）と、コーディング用のアシスタント向けのファイル（`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` など）には、その色の文字か汎用の記号を付ける。
+- Tamu Code は、これらのプロジェクトや企業と関係がない。

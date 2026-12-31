@@ -155,8 +155,9 @@ struct TreeLook: Equatable {
         case .pending: return nil
         case .own:
             let name = row.node.url.lastPathComponent
-            return BuiltInIconImages.image(row.node.isDirectory ? .folder(name, isOpen: row.isOpen, isRoot: row.depth == 0) : .file(name),
-                                           from: icons, theme: theme, scale: scale)
+            return BuiltInIconImages.image(row.node.isDirectory ? .folder(name, isOpen: row.isOpen, isRoot: row.depth == 0)
+                                               : .file(name, path: row.node.url.path),
+                                           from: icons, theme: theme, light: light, scale: scale)
         }
     }
 }
@@ -825,7 +826,7 @@ private struct NamingRow: View {
                 } else if row.node.isDirectory {
                     TreeFolderIcon(name: row.node.url.lastPathComponent, isOpen: row.isOpen)
                 } else {
-                    FileIcon(name: row.node.url.lastPathComponent)
+                    FileIcon(name: row.node.url.lastPathComponent, path: row.node.url.path)
                 }
             }
             .opacity(row.isIgnored ? theme.ignoredOpacity : 1)

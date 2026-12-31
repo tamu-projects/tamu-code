@@ -38,10 +38,14 @@ import TamuCore
 
     /// Two icons that look different must not share a file
     @Test func everyIconColorAndScaleHasAFileOfItsOwn() throws {
-        var icons = Set((FileIconStyle.byName.keys + FileIconStyle.byExtension.keys.map { "a.\($0)" } + ["x"]).map(BuiltInIcon.file))
+        var icons = Set((FileIconStyle.byName.keys + FileIconStyle.byExtension.keys.map { "a.\($0)" } + ["x"]).map { BuiltInIcon.file($0) })
         for name in FolderStyle.byName.keys + ["x"] {
             icons.formUnion([.folder(name, isOpen: false), .folder(name, isOpen: true)])
         }
+        // A few logos have another drawing in dark mode
+        let light = icons.count
+        icons.formUnion(icons.map { $0.shown(light: false) })
+        #expect(icons.count > light)
         let images = launch(cache())
         for icon in icons { _ = try pixels(images, icon) }
         func count() throws -> Int { try FileManager.default.contentsOfDirectory(atPath: cache().folder.path).count }

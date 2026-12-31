@@ -16,7 +16,7 @@ struct ChangesPanel: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.Metrics.sectionHeight, alignment: .leading)
             if git.changes.isEmpty { GitNote(text: L10n.string(.noChanges, language)) }
             ForEach(git.changes, id: \.self) { file in
-                ChangeRow(file: file, selected: workspace.showsDiff(of: file, from: .workTree)) {
+                ChangeRow(file: file, top: git.topLevel, selected: workspace.showsDiff(of: file, from: .workTree)) {
                     Color.clear.frame(width: Theme.Metrics.contentInset - Theme.Metrics.rowSpacing)
                 }
                 .onTapGesture { workspace.showDiff(of: file, from: .workTree, drawnFor: root) }
@@ -45,7 +45,7 @@ struct GitGraphPanel: View {
                     if let files = git.selectedFiles {
                         // The rows carry the file and the commit themselves, and the folder they were drawn for
                         ForEach(files, id: \.self) { file in
-                            ChangeRow(file: file, selected: workspace.showsDiff(of: file, from: source)) {
+                            ChangeRow(file: file, top: git.topLevel, selected: workspace.showsDiff(of: file, from: source)) {
                                 GraphGap(row: entry.row, theme: theme)
                             }
                             .onTapGesture { workspace.showDiff(of: file, from: source, drawnFor: root) }
@@ -209,6 +209,8 @@ private struct GitNote: View {
 /// `leading` is what stands before the icon: an indent, or the lanes of the graph passing by.
 private struct ChangeRow<Leading: View>: View {
     let file: ChangedFile
+    /// The top folder of the repository, which the file's path begins from
+    let top: URL?
     let selected: Bool
     @ViewBuilder let leading: Leading
     @Environment(\.theme) private var theme
@@ -216,7 +218,7 @@ private struct ChangeRow<Leading: View>: View {
     var body: some View {
         HStack(spacing: Theme.Metrics.rowSpacing) {
             leading
-            FileIcon(name: file.name)
+            FileIcon(name: file.name, path: (top?.path ?? "") + "/" + file.path)
             Text(file.name)
                 .lineLimit(1)
                 .strikethrough(file.status == .deleted)

@@ -58,6 +58,7 @@ struct Theme: Equatable, Sendable {
         case .pink: Color(red: 0.91, green: 0.33, blue: 0.56)
         case .brown: Color(red: 0.60, green: 0.45, blue: 0.38)
         case .git: Color(red: 0.941, green: 0.318, blue: 0.200)
+        case .brand(let brand): brand.color
         }
     }
 
@@ -81,7 +82,8 @@ struct Theme: Equatable, Sendable {
 
     /// The letters of a badge icon, on a square of the given color
     func fileBadgeText(on tint: FileTint) -> Color {
-        tint == .yellow ? Color.black.opacity(0.8) : .white
+        let isLight = if case .brand(let brand) = tint { brand.isLight } else { tint == .yellow }
+        return isLight ? Color.black.opacity(0.8) : .white
     }
 
     /// Liquid Glass on the panels that float over the window's content. Off draws them flat, as they were
@@ -264,9 +266,11 @@ struct Theme: Equatable, Sendable {
         /// folder's corner, and the letters of a badge
         static var fileIcon: NSImage.SymbolConfiguration { .init(pointSize: 11, weight: .medium) }
         static var folderBadge: NSImage.SymbolConfiguration { .init(pointSize: 6.5, weight: .bold) }
-        static var fileBadge: NSFont {
-            let plain = NSFont.systemFont(ofSize: 8, weight: .heavy)
-            return plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 8) } ?? plain
+        /// Three letters have to be smaller to fit
+        static func fileBadge(letters: Int) -> NSFont {
+            let size = letters > 2 ? 6.5 : 8
+            let plain = NSFont.systemFont(ofSize: size, weight: .heavy)
+            return plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
         }
         /// The number on a count badge (the changed files on the git panel's icon)
         static let badge = Font.system(size: 9, weight: .bold)
@@ -334,6 +338,51 @@ extension View {
                 .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
         }
     }
+}
+
+/// The colors that languages, tools and products go by, for the icons of their files: the value of a case is its red,
+/// green and blue. As their owners give them (by way of Simple Icons), except where a comment says otherwise. A brand whose color is black, or
+/// too dark for dark mode, is not here: its files take one of the plain families.
+enum Brand: UInt32, Sendable {
+    // Assistants
+    case claude = 0xD97757, gemini = 0x8E75B2
+    // Languages
+    case bash = 0x4EAA25, c = 0xA8B9CC, clojure = 0x5881D8, cpp = 0x00599C, csharp = 0x512BD4, css = 0x663399, dart = 0x0175C2
+    case elixir = 0x8847B9, elm = 0x1293D8, erlang = 0xA90533, fortran = 0x734F96, fsharp = 0x378BBA, gleam = 0xFFAFF3
+    case go = 0x00ADD8, graphql = 0xE10098, groovy = 0x4298B8, haskell = 0x5D4F85, html = 0xE34F26, java = 0xE76F00
+    case javascript = 0xF7DF1E
+    case julia = 0x9558B2, kotlin = 0x7F52FF, latex = 0x008080, nim = 0xFFE953, ocaml = 0xEC6813, perl = 0x0073A1
+    case php = 0x777BB4, python = 0x3776AB, r = 0x276DC3, racket = 0x9F1D20, ruby = 0xCC342D, sass = 0xCC6699
+    case scala = 0xDC322F, svg = 0xFFB13B, swift = 0xF05138, toml = 0x9C4121, typescript = 0x3178C6, typst = 0x239DAD
+    case wasm = 0x654FF0, xml = 0x005FAD, yaml = 0xCB171E, zig = 0xF7A41D
+    // Frameworks and what comes with them
+    case astro = 0xBC52EE, babel = 0xF9DC3E, cucumber = 0x23D96C, cypress = 0x69D3A7, django = 0x092E20
+    case electron = 0x47848F, jest = 0xC21325, laravel = 0xFF2D20
+    case mocha = 0x8D6748, nest = 0xE0234E, node = 0x5FA04E, playwright = 0x2EAD33, postcss = 0xDD3A0A, pytest = 0x0A9EDC, rails = 0xD30001
+    case react = 0x61DAFB, svelte = 0xFF3E00, tailwind = 0x06B6D4, vue = 0x4FC08D, wordpress = 0x21759B
+    // Packages and building
+    case bazel = 0x43A047, cmake = 0x064F8C, cocoapods = 0xEE3322, composer = 0x885630, homebrew = 0xFBB040, npm = 0xCB3837
+    case pnpm = 0xF69220, poetry = 0x60A5FA, renovate = 0x308BE3, uv = 0xDE5FE9, yarn = 0x2C8EBB
+    // Servers, databases and where things run
+    case ansible = 0xEE0000, bitbucket = 0x0052CC, caddy = 0x1F88C0
+    case cloudflare = 0xF38020, docker = 0x6172FF, firebase = 0xDD2C00, gitlab = 0xFC6D26, haproxy = 0x169BD6
+    case jenkins = 0xD24939, kubernetes = 0x326CE5, mysql = 0x4479A1, nginx = 0x009639
+    case postgres = 0x4169E1, redis = 0xFF4438, serverless = 0xFD5750, terraform = 0x844FBA, traefik = 0x24A1C1
+    case travis = 0x3EAAAF, vagrant = 0x1868F2
+    // Apps whose documents these are
+    case blender = 0xE87D0D, figma = 0xF24E1E, jupyter = 0xF37626, vim = 0x019733
+    // No value of the owner's was found for these. They are in common use; Apache's is the red of the web server's logo.
+    case apache = 0xD22128, azure = 0x0078D7, excel = 0x217346, handlebars = 0xF0772B, netlify = 0x00C7B7
+    case powerpoint = 0xB7472A, powershell = 0x5391FE, twig = 0xBACF29, visualBasic = 0x945DB7, word = 0x2B579A
+
+    private var parts: (red: Double, green: Double, blue: Double) {
+        (Double(rawValue >> 16) / 255, Double(rawValue >> 8 & 0xFF) / 255, Double(rawValue & 0xFF) / 255)
+    }
+
+    fileprivate var color: Color { Color(red: parts.red, green: parts.green, blue: parts.blue) }
+
+    /// White letters could not be read on it
+    fileprivate var isLight: Bool { 0.299 * parts.red + 0.587 * parts.green + 0.114 * parts.blue > 0.65 }
 }
 
 extension EnvironmentValues {

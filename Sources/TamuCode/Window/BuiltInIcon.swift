@@ -13,9 +13,15 @@ struct BuiltInIcon: Hashable, Sendable {
     /// nil: a folder without a color of its own
     let tint: FileTint?
 
-    static func file(_ name: String) -> BuiltInIcon {
-        let style = FileIconStyle.of(name)
+    static func file(_ name: String, path: String? = nil) -> BuiltInIcon {
+        let style = FileIconStyle.of(name, path: path)
         return BuiltInIcon(kind: .file(style.glyph), tint: style.tint)
+    }
+
+    /// The icon as it is in light or dark mode. Only a few logos differ.
+    func shown(light: Bool) -> BuiltInIcon {
+        guard !light, case .file(.logo(let logo, _)) = kind, logo.hasDarkVersion else { return self }
+        return BuiltInIcon(kind: .file(.logo(logo, dark: true)), tint: tint)
     }
 
     /// The opened folder at the head of the tree is plain whatever it is called
@@ -74,8 +80,9 @@ final class BuiltInIconImages {
 
     /// The library's image of an icon. Without a library (a view drawn on its own) nothing keeps the image, and
     /// it is drawn each time.
-    static func image(_ icon: BuiltInIcon, from library: IconLibrary?, theme: Theme, scale: CGFloat) -> CGImage? {
-        library?.builtIn.image(icon, theme: theme, scale: scale) ?? draw(icon, theme: theme, scale: scale)
+    static func image(_ icon: BuiltInIcon, from library: IconLibrary?, theme: Theme, light: Bool, scale: CGFloat) -> CGImage? {
+        let icon = icon.shown(light: light)
+        return library?.builtIn.image(icon, theme: theme, scale: scale) ?? draw(icon, theme: theme, scale: scale)
     }
 
     /// Read here and now, on the main thread: a few kilobytes, in less time than drawing the icon would take,
@@ -118,10 +125,19 @@ final class BuiltInIconImages {
         case .letters(let letters):
             fill(RoundedRectangle(cornerRadius: 3).path(in: CGRect(x: 1, y: 1, width: 14, height: 14)), color, in: context)
             let text = NSAttributedString(string: letters, attributes: [
-                .font: Theme.Fonts.fileBadge, .foregroundColor: NSColor(cgColor: cgColor(letterColor)) ?? .white,
+                .font: Theme.Fonts.fileBadge(letters: letters.count), .foregroundColor: NSColor(cgColor: cgColor(letterColor)) ?? .white,
             ])
             let size = text.size()
             text.draw(at: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2))
+        case .logo(let logo, let dark):
+            guard let image = logo.image(dark: dark), image.size.width > 0, image.size.height > 0 else { return }
+            // As large as a badge. A wide one takes the whole width: it would be too low to be read.
+            let side: CGFloat = image.size.width > image.size.height * 1.3 ? 16 : 14
+            let fit = side / max(image.size.width, image.size.height)
+            let size = CGSize(width: image.size.width * fit, height: image.size.height * fit)
+            context.interpolationQuality = .high
+            image.draw(in: CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height),
+                       from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         case .gitLogo:
             let square = GitLogoSquare().path(in: mark)
             fill(square, color, in: context)
@@ -176,7 +192,8 @@ final class BuiltInIconImages {
         context.endTransparencyLayer()
     }
 
-    /// The icons' colors are the same in light and dark mode, so the default environment resolves them
+    /// The icons' colors are the same in light and dark mode, so the default environment resolves them. A logo that is
+    /// not has two drawings (`BuiltInIcon.shown`).
     private static func cgColor(_ color: Color) -> CGColor { color.resolve(in: EnvironmentValues()).cgColor }
 }
 
@@ -190,10 +207,11 @@ struct BuiltInIconView: View {
     let icon: BuiltInIcon
     @Environment(\.theme) private var theme
     @Environment(\.icons) private var icons
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        if let image = BuiltInIconImages.image(icon, from: icons, theme: theme, scale: scale) {
+        if let image = BuiltInIconImages.image(icon, from: icons, theme: theme, light: colorScheme == .light, scale: scale) {
             IconImage(image: image, scale: scale)
         } else {
             Color.clear.frame(width: IconBitmap.points, height: IconBitmap.points)

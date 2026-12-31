@@ -76,7 +76,7 @@ private struct TabItem: View {
     var body: some View {
         let shown = workspace.shownTab === tab
         HStack(spacing: 5) {
-            FileIcon(name: tab.name)
+            FileIcon(name: tab.name, path: tab.url.path)
             Text(tab.name).lineLimit(1)
                 .foregroundStyle(shown ? theme.text : theme.textMuted)
             if let folder {

@@ -40,8 +40,12 @@ struct FolderStyle: Equatable, Sendable {
         add("i18n l10n locales locale lang langs translations", .blue, .symbol("globe"))
         add("database db sql migrations data datasets", .pink, .symbol("cylinder.fill"))
         add("auth security secrets keys certs", .red, .symbol("lock.fill"))
-        add("docker .docker", .blue, .symbol("shippingbox.fill"))
-        add("kubernetes k8s helm terraform infra infrastructure deploy deployment deployments", .blue, .symbol("cloud.fill"))
+        add("docker .docker", .brand(.docker), .symbol("shippingbox.fill"))
+        add("kubernetes k8s helm", .brand(.kubernetes), .symbol("cloud.fill"))
+        add("terraform", .brand(.terraform), .symbol("cloud.fill"))
+        add("nginx", .brand(.nginx), .symbol("server.rack"))
+        add("apache apache2 httpd", .brand(.apache), .symbol("server.rack"))
+        add("infra infrastructure deploy deployment deployments", .blue, .symbol("cloud.fill"))
         add("ci .circleci workflows .husky", .orange, .symbol("arrow.triangle.2.circlepath"))
         // What is shown and heard
         add("assets images img icons resources public static", .purple, .symbol("photo.fill"))
@@ -53,7 +57,9 @@ struct FolderStyle: Equatable, Sendable {
         add("templates template", .orange, .symbol("doc.on.doc.fill"))
         // The tools that read the folder
         add(".github .gitlab .git", .git, .gitGraph)
-        add(".claude .cursor .codex .agents .gemini .windsurf", .purple, .symbol("sparkles"))
+        add(".claude", .brand(.claude), .symbol("sparkles"))
+        add(".gemini", .brand(.gemini), .symbol("sparkles"))
+        add(".cursor .codex .agents .windsurf", .purple, .symbol("sparkles"))
         // What is built, fetched or kept, not written
         add("node_modules vendor pods packages modules build dist out target .build .swiftpm deriveddata", .gray,
             .symbol("shippingbox.fill"))

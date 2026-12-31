@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Wraps the SwiftPM executable into dist/TamuCode.app (there is no Xcode project).
 # Usage: scripts/bundle.sh [debug|release]   (default: release)
-# Only the executable, the icon and the titles of the item in Finder's menu go into the bundle: SwiftPM
+# Only the executable, the icon, the licenses and the titles of the item in Finder's menu go into the bundle: SwiftPM
 # resources (Bundle.module) are not copied.
 set -euo pipefail
 cd "${0:A:h}/.."
@@ -24,6 +24,10 @@ cp "$BIN" "$APP/Contents/MacOS/TamuCode"
 [[ "$CONFIG" == release ]] && strip -x "$APP/Contents/MacOS/TamuCode"
 # The icon is the one scripts/make-icon.sh made from design/TamuCode.icon
 cp scripts/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The licenses, of the app and of the logos in it: their notices have to go where the logos go
+cp LICENSE "$APP/Contents/Resources/LICENSE"
+cp design/logos/README.md "$APP/Contents/Resources/Logos.md"
+cp design/logos/Apache-2.0.txt "$APP/Contents/Resources/Apache-2.0.txt"
 # The titles of the items in Finder's menu (NSServices below). The system reads them from here, also while the app
 # is not running, so they cannot be in the Swift sources with the other strings.
 mkdir "$APP/Contents/Resources/"{en,ja}.lproj
