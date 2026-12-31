@@ -8,7 +8,7 @@ private func view(_ text: String, select: NSRange, indent: String = "    ", comm
     let textView = CodeTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
     textView.string = text
     textView.indentUnit = indent
-    textView.lineComment = comment
+    textView.commentMarks = { _ in CommentMarks(line: comment) }
     textView.setSelectedRange(select)
     return textView
 }
@@ -76,9 +76,31 @@ private final class UndoProvider: NSObject, NSTextViewDelegate {
         #expect(textView.string == "    a\n      b\n")
     }
 
+    /// A mark that is a word (REM in batch files) is one only on its own: the start of another word must not go away
+    @Test func aCommentMarkThatIsAWordStandsAlone() {
+        for line in ["REMOVE.exe", "REMOTE.cmd x", "REM.exe"] {
+            let textView = view(line + "\n", select: NSRange(location: 0, length: 0), comment: "REM")
+            textView.toggleComment()
+            #expect(textView.string == "REM " + line + "\n")
+            textView.toggleComment()
+            #expect(textView.string == line + "\n")
+        }
+        for (commented, text) in [("REM note\n", "note\n"), ("REM\n", "\n"), ("REM\tnote\n", "\tnote\n"), ("  REM a\n  REM\n", "  a\n  \n")] {
+            let textView = view(commented, select: NSRange(location: 0, length: commented.utf16.count - 1), comment: "REM")
+            textView.toggleComment()
+            #expect(textView.string == text)
+        }
+        // One line that is no comment: all of them become one, and come back as they were
+        let mixed = view("REM a\nREMOVE b\n", select: NSRange(location: 0, length: 14), comment: "REM")
+        mixed.toggleComment()
+        #expect(mixed.string == "REM REM a\nREM REMOVE b\n")
+        mixed.toggleComment()
+        #expect(mixed.string == "REM a\nREMOVE b\n")
+    }
+
     @Test func blockCommentWhenThereIsNoLineComment() {
         let textView = view("  <p>hi</p>\n", select: NSRange(location: 3, length: 0), comment: nil)
-        textView.blockComment = ("<!--", "-->")
+        textView.commentMarks = { _ in CommentMarks(block: ("<!--", "-->")) }
         textView.toggleComment()
         #expect(textView.string == "  <!-- <p>hi</p> -->\n")
         textView.toggleComment()
@@ -247,7 +269,7 @@ private final class UndoProvider: NSObject, NSTextViewDelegate {
         #expect(controller.textView.string == "def f():\n  return 1\n")
         #expect(controller.textView.textStorage === document.storage)
         #expect(controller.textView.indentUnit == "  ")
-        #expect(controller.textView.lineComment == "#")
+        #expect(controller.textView.commentMarks(NSRange(location: 0, length: 0))?.line == "#")
         #expect(controller.textView.indentAfterColon)
         #expect(controller.undoManager(for: controller.textView) === document.undoManager)
         #expect(!document.isDirty) // applying fonts and colors is not an edit

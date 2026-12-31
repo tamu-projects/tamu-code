@@ -118,11 +118,11 @@ final class Tab: Identifiable {
         scriptsAllowed = allowed
     }
 
-    /// Whether the text is prose: Markdown, or of no known language. A table (CSV) is neither: a line of it is
-    /// a row.
+    /// Whether the text is prose: Markdown, LaTeX and the like, or of no known language. A table (CSV) is neither: a line
+    /// of it is a row.
     var isProse: Bool {
         guard let document, viewer != .csv else { return false }
-        return document.language.name == "Markdown" || document.language.name == Language.plainText.name
+        return document.language.isProse
     }
 
     /// The editor is on screen (alone or next to the preview) with text in it

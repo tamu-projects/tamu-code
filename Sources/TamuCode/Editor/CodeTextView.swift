@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 final class CodeTextView: NSTextView {
     var lineHighlightColor = NSColor.clear
     var indentUnit = "    "
-    var lineComment: String?
-    var blockComment: (open: String, close: String)?
+    /// What makes the lines at a range a comment. nil: nothing does there.
+    var commentMarks: (NSRange) -> CommentMarks? = { _ in nil }
     /// Indent after a line that ends with a colon (Python, YAML)
     var indentAfterColon = false
     /// Tells whether an offset lies in a string or a comment, where brackets are not matched
@@ -437,45 +437,17 @@ final class CodeTextView: NSTextView {
         transformLines { lines in lines.map { Self.removeOneIndent($0, unit: self.indentUnit) } }
     }
 
+    /// Does nothing but beep where the lines have no comment in common, as pages with PHP in them: what only looks like
+    /// one would leave the code running
     func toggleComment() {
-        if let token = lineComment {
-            transformLines { lines in
-                let nonBlank = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                guard !nonBlank.isEmpty else { return lines }
-                let allCommented = nonBlank.allSatisfy { $0.drop { $0 == " " || $0 == "\t" }.hasPrefix(token) }
-                if allCommented {
-                    return lines.map { line in
-                        let indent = line.prefix { $0 == " " || $0 == "\t" }
-                        var rest = line.dropFirst(indent.count)
-                        guard rest.hasPrefix(token) else { return line }
-                        rest = rest.dropFirst(token.count)
-                        if rest.hasPrefix(" ") { rest = rest.dropFirst() }
-                        return String(indent) + rest
-                    }
-                }
-                let minIndent = nonBlank.map { $0.prefix { $0 == " " || $0 == "\t" }.count }.min() ?? 0
-                return lines.map { line in
-                    guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return line }
-                    let i = line.index(line.startIndex, offsetBy: minIndent)
-                    return String(line[..<i]) + token + " " + line[i...]
-                }
-            }
-        } else if let (open, close) = blockComment {
-            var range = selectedLineBlock()
-            if range.length > 0, text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
-            let selected = text.substring(with: range)
-            let trimmed = selected.trimmingCharacters(in: .whitespaces)
-            let indent = String(selected.prefix { $0 == " " || $0 == "\t" })
-            let new: String
-            if trimmed.hasPrefix(open) && trimmed.hasSuffix(close) && trimmed.count >= open.count + close.count {
-                var inner = String(trimmed.dropFirst(open.count).dropLast(close.count))
-                if inner.hasPrefix(" ") { inner.removeFirst() }
-                if inner.hasSuffix(" ") { inner.removeLast() }
-                new = indent + inner
-            } else {
-                new = indent + open + " " + selected.dropFirst(indent.count) + " " + close
-            }
-            keepingText { replace(range, with: new, select: NSRange(location: range.location, length: new.utf16.count)) }
+        var lines = selectedLineBlock()
+        if lines.length > 0, text.character(at: NSMaxRange(lines) - 1) == 10 { lines.length -= 1 }
+        guard let marks = commentMarks(lines) else { return NSSound.beep() }
+        if marks.line != nil {
+            transformLines { marks.toggled($0.joined(separator: "\n")).text.components(separatedBy: "\n") }
+        } else {
+            let new = marks.toggled(text.substring(with: lines)).text
+            keepingText { replace(lines, with: new, select: NSRange(location: lines.location, length: new.utf16.count)) }
         }
     }
 

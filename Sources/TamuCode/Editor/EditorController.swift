@@ -419,9 +419,10 @@ final class EditorController: NSObject, NSTextViewDelegate, EditorBridge {
 
     private func configureLanguage(_ document: Document) {
         textView.indentUnit = document.indentUnit
-        textView.lineComment = document.language.lineComments.first
-        textView.blockComment = document.language.blockComment
-        textView.indentAfterColon = ["Python", "YAML"].contains(document.language.name)
+        textView.commentMarks = { [weak document] lines in
+            document.flatMap { $0.language.commentMarks(for: lines, in: $0.storage.string) }
+        }
+        textView.indentAfterColon = ["Python", "YAML", "Nim", "GDScript", "Starlark"].contains(document.language.name)
         textView.isInStringOrComment = { [weak document] offset in document?.isInStringOrComment(offset) ?? false }
         gutter.lineIndex = { [weak document] in document?.lineIndex ?? LineIndex() }
         textContainer.lineStart = { [weak document] offset in

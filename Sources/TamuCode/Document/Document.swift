@@ -44,7 +44,7 @@ struct DocumentEnvironment: Sendable {
 @Observable
 final class Document: Identifiable {
     /// Longer texts are not highlighted
-    nonisolated static let highlightLimit = 2_000_000
+    nonisolated static let highlightLimit = Lexer.limit
 
     let id = UUID()
     let location: DocumentLocation
