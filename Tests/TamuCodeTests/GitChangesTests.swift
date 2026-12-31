@@ -55,7 +55,8 @@ import TamuCore
         func place(_ text: String) -> Int? { GitChanges.Diff(lines: parse(text)).firstChangedLine }
         #expect(place("@@ -3,3 +3,4 @@\n three\n-four\n+FOUR\n+more\n five") == 4)
         #expect(place("@@ -3,3 +3,2 @@\n three\n-four\n five") == 4) // the line that is there now
-        #expect(place("@@ -8,3 +8,2 @@\n eight\n nine\n-ten") == 9) // the end of the file is gone
+        #expect(place("@@ -8,3 +8,2 @@\n eight\n nine\n-ten") == 10) // the end of the file is gone, or the diff was cut here
+        #expect(place("@@ -1,2 +1,3 @@\n+zero\n one\n two") == 1)
         #expect(place("@@ -1,2 +0,0 @@\n-one\n-two") == 1) // nothing is left
         #expect(place("Binary files a/i.png and b/i.png differ") == nil)
         #expect(place("") == nil)

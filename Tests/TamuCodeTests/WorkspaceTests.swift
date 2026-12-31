@@ -4015,6 +4015,19 @@ final class WorkspaceHarness {
         #expect(h.prompts.problems.isEmpty)
     }
 
+    /// It was text in the version of the diff and is not any more: there is no line to go to, and the editor is not
+    /// given a document that it cannot show
+    @Test func theFileOfADiffThatIsNoTextNowOpensWithoutAPlace() async throws {
+        let h = try await harness()
+        try h.dir.file("a.txt", "a\0b")
+        h.workspace.showDiff(of: file, from: .workTree, drawnFor: h.dir.url)
+        try await drain { h.workspace.diff.state != .loading }
+        h.workspace.openFileOfDiff()
+        #expect(h.workspace.shownTab?.document?.content == .binary)
+        #expect(h.editor.revealed.isEmpty)
+        #expect(h.editor.held == nil)
+    }
+
     @Test func theFileOfADiffThatIsNotReadYetOpensWithoutAPlace() async throws {
         let h = try await harness()
         let gate = Gate<GitChanges.Diff?>()

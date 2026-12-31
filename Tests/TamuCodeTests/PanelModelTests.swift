@@ -412,6 +412,24 @@ import TamuCore
         #expect(!model.graphWasRead)
     }
 
+    /// A repository was made in the open folder while the graph was not on screen: the files listed under the selected
+    /// commit are named from the top of the one before, and in the new one the same path is another file
+    @Test func theFilesOfACommitGoWhenTheRepositoryIsAnotherOne() async throws {
+        let only = commit("aaaa")
+        let model = try await model(showing: [only])
+        model.loadFiles = { _, _ in [ChangedFile(path: "a.txt", status: .modified)] }
+        model.select(only)
+        try await drain { model.selectedFiles != nil }
+
+        var inner = snapshot(branch: "main", gitDirectory: "/w/a/b/.git")
+        inner.entries = nil
+        inner.topLevel = folderA.appendingPathComponent("b")
+        model.load = { [inner] _, _ in inner }
+        model.refresh()
+        try await drain { model.topLevel == inner.topLevel }
+        #expect(model.selectedFiles == nil)
+    }
+
     @Test(.enabled(if: GitClient.isAvailable)) func readsARealRepository() throws {
         let repo = try TestRepo()
         try repo.dir.file("a.txt", "one\n")

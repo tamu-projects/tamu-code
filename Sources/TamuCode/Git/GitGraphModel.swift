@@ -235,6 +235,8 @@ final class GitGraphModel {
         }
         let moved = topLevel != snapshot.topLevel
         topLevel = snapshot.topLevel
+        // The files of the selected commit are named from the top: from another one the same path is another file
+        if moved { deselect() }
         // Assigned only when it differs: the count on the panel's icon and the file tree read it. In another
         // repository than before, a list that was read alone since is of the one before.
         if moved || applyChanges && changes != snapshot.changes { setChanges(snapshot.changes) }

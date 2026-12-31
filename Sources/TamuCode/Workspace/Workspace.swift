@@ -278,7 +278,7 @@ final class Workspace: PaletteHost {
     func open(_ url: URL, line: Int? = nil, column: Int = 0, length: Int = 0) -> Tab {
         let tab = openTab(url)
         activate(tab)
-        if let line, let document = tab.document {
+        if let line, let document = tab.document, document.content == .text {
             // The line is in the text: a tab that shows its preview alone gets its editor back beside it
             if tab.mode == .preview { setMode(.split, of: tab) }
             if let frontEditor {
