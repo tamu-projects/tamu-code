@@ -287,7 +287,7 @@ import TamuCore
         let store = IconStore(directory: vault.path("Icons"))
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>"#
         #expect(store.add(.fileExtension, "txt", image: try source.file("t.svg", svg)).failure == nil)
-        let draws = Gate<CGImage?>()
+        let draws = Gate<IconBitmap.Drawn?>()
         var environment = IconLibrary.Environment()
         environment.work = { $0() }
         environment.draw = { _ in await draws.wait() }

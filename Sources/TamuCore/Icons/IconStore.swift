@@ -148,9 +148,10 @@ package struct IconStore: Sendable {
         }
     }
 
-    /// The image is what its name says. A damaged one can still be drawn, and is written again when it is chosen again.
-    package func isIntact(_ stored: String) -> Bool {
-        (try? Data(contentsOf: url(of: stored))).map { stored.hasPrefix(FileDigest.hex(FileDigest.sha256($0))) } ?? false
+    /// What was read is the image its name says. A damaged one can still be drawn, and is written again when it is chosen
+    /// again: also while it is being drawn, so the file is not asked a second time.
+    package static func isIntact(_ image: Data, as stored: String) -> Bool {
+        stored.hasPrefix(FileDigest.hex(FileDigest.sha256(image)))
     }
 
     /// Copies an image into the store and returns the name it is kept under. A name that was not in the

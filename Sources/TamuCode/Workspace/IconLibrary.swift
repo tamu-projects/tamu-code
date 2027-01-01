@@ -18,7 +18,7 @@ final class IconLibrary {
             await Task.detached(priority: .utility) { change() }.value
         }
         /// Reads a stored image and draws it as a bitmap
-        var draw: @MainActor (URL) async -> CGImage? = { url in
+        var draw: @MainActor (URL) async -> IconBitmap.Drawn? = { url in
             await SVGDrawer.away { IconBitmap.draw(url) }
         }
 
@@ -123,10 +123,10 @@ final class IconLibrary {
             slot.image = builtIn.kept(stored, scale: IconBitmap.scale)
             guard slot.image == nil else { return slot }
             Task { [environment, builtIn] in
-                let image = await environment.draw(store.url(of: stored))
-                slot.image = image
-                slot.failed = image == nil
-                if let image { builtIn.keep(image, as: stored) { store.isIntact(stored) } }
+                let drawn = await environment.draw(store.url(of: stored))
+                slot.image = drawn?.image
+                slot.failed = drawn == nil
+                if let drawn, drawn.isIntact { builtIn.keep(drawn.image, as: stored) }
             }
             return slot
         }()
@@ -141,11 +141,15 @@ enum IconBitmap {
     static let points: CGFloat = 16
     static let scale: CGFloat = 2
 
+    /// `isIntact` tells whether the image was drawn from what the name of its file says (`IconStore.isIntact`)
+    typealias Drawn = (image: CGImage, isIntact: Bool)
+
     /// A set of icons can be from anybody, and a small file can be a picture of any size, a PNG as well: none is drawn in
     /// this process
-    nonisolated static func draw(_ url: URL, program: URL? = Bundle.main.executableURL) -> CGImage? {
-        guard let stored = try? Data(contentsOf: url), stored.count <= IconStore.imageLimit else { return nil }
-        return SVGDrawer.picture(of: stored, asIcon: true, program: program).flatMap(square)
+    nonisolated static func draw(_ url: URL, program: URL? = Bundle.main.executableURL) -> Drawn? {
+        guard let stored = try? Data(contentsOf: url), stored.count <= IconStore.imageLimit,
+              let image = SVGDrawer.picture(of: stored, asIcon: true, program: program).flatMap(square) else { return nil }
+        return (image, IconStore.isIntact(stored, as: url.lastPathComponent))
     }
 
     nonisolated static func square(_ data: Data) -> CGImage? {

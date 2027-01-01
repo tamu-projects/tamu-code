@@ -414,7 +414,7 @@
 - 一式から取り込む画像は、選んだフォルダの中の通常ファイルだけ。パスでもリンクでも、フォルダの外へ出るものは取り込まない。種類は svg と png、1 個 1 MB まで、全体で 5,000 個・64 MB まで。取り込まなかった数は利用者に伝える（`anIconThemeOfVSCodeIsReadAsASet`）。
 - 画像は、元のファイルやフォルダが消えても表示できる（`theImageIsCopiedSoTheChosenFileCanGoAway`）。
 - 読めない画像は、内蔵のアイコンに戻す。落とさない（`anImageThatCannotBeDrawnLeavesTheAppsOwnIcon`）。
-- 画像は、文書の svg と同じく、別のプロセスで描く（2027-01-01、レビューの指摘。`SVGDrawer`）。アイコン一式は、ほかの人が作ったものを取り込める。細工された svg は、32×32 に描くだけでも 1.4 秒で 2 GB を使うか、CoreSVG の中で落ち、保管されるので起動のたびに繰り返す。PNG も分けない。437 KB の PNG が 60000×60000 画素になり、1 GB を超えた。`.png` という名前の svg も `NSImage` は描く（`anIconThatTakesTooMuchIsGivenUp`）。描いた画像はキャッシュに残し、次の起動では描かない。保管庫の画像が壊れているときは残さない。選び直して直った後も、壊れた絵が出続ける（`anImageThatWasDrawnIsReadFromTheCacheInTheNextLaunch`）。
+- 画像は、文書の svg と同じく、別のプロセスで描く（2027-01-01、レビューの指摘。`SVGDrawer`）。アイコン一式は、ほかの人が作ったものを取り込める。細工された svg は、32×32 に描くだけでも 1.4 秒で 2 GB を使うか、CoreSVG の中で落ち、保管されるので起動のたびに繰り返す。PNG も分けない。437 KB の PNG が 60000×60000 画素になり、1 GB を超えた。`.png` という名前の svg も `NSImage` は描く（`anIconThatTakesTooMuchIsGivenUp`）。描いた画像はキャッシュに残し、次の起動では描かない。保管庫の画像が壊れているときは残さない。選び直して直った後も、壊れた絵が出続ける（`anImageThatWasDrawnIsReadFromTheCacheInTheNextLaunch`、`whatWasDrawnFromADamagedImageIsNotKept`）。壊れているかは、描くために読んだデータで見る。描いた後に読み直すと、描いている間に直ったものを見落とす（同じ日、再レビューの指摘）。
 - 保管庫の場所は注入する。テストは一時フォルダを使い、利用者の Application Support には読みにも書きにも行かない。
 
 ### 決めたこと

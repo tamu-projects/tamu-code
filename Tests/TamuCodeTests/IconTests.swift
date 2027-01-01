@@ -465,14 +465,14 @@ private func svg(_ color: String) -> String {
         let vault = try! TempDir()
         let source = try! TempDir()
         let works = Gate<Void>()
-        let draws = Gate<CGImage?>()
+        let draws = Gate<IconBitmap.Drawn?>()
         let drawn = Drawn()
         let library: IconLibrary
         let store: IconStore
 
         @MainActor final class Drawn { var urls: [URL] = [] }
 
-        init() {
+        init(cache: IconCache? = nil) {
             store = IconStore(directory: vault.path("Icons"))
             var environment = IconLibrary.Environment()
             let works = works, draws = draws, drawn = drawn
@@ -484,7 +484,7 @@ private func svg(_ color: String) -> String {
                 drawn.urls.append(url)
                 return await draws.wait()
             }
-            library = IconLibrary(store: store, environment: environment)
+            library = IconLibrary(store: store, cache: cache, environment: environment)
         }
     }
 
@@ -572,7 +572,7 @@ private func svg(_ color: String) -> String {
             environment.work = { $0() }
             environment.draw = { _ in
                 draws += 1
-                return picture
+                return (picture.image, true)
             }
             let library = IconLibrary(store: store, cache: IconCache(directory: caches.url, stamp: "one"), environment: environment)
             library.load()
@@ -581,19 +581,46 @@ private func svg(_ color: String) -> String {
             try await settle { library.builtIn.kept(stored, scale: 2) != nil } // written away from the main thread
         }
         #expect(draws == 1)
-        // A damaged image may look like anything, and what was drawn from it is not kept
-        let stored = try #require(store.load().rules.first?.image)
-        #expect(store.isIntact(stored))
-        try Data(svg("red").utf8).write(to: store.url(of: stored))
-        #expect(!store.isIntact(stored))
-        #expect(!store.isIntact("missing.svg"))
+    }
+
+    /// A damaged image may look like anything. What was drawn from it is not kept, also when the image was chosen again,
+    /// and so written again, before the drawing was done.
+    @Test func whatWasDrawnFromADamagedImageIsNotKept() async throws {
+        let source = try TempDir(), caches = try TempDir()
+        let h = Harness(cache: IconCache(directory: caches.url, stamp: "one"))
+        let image = try source.file("py.svg", svg("blue"))
+        #expect(h.store.add(.fileExtension, "py", image: image).failure == nil)
+        #expect(h.store.add(.fileExtension, "rb", image: try source.file("rb.svg", svg("green"))).failure == nil)
+        h.library.load()
+        try await drain { h.works.arrivals == 1 }
+        h.works.release(0)
+        try await drain { !h.library.isBusy }
+        let damaged = try #require(h.library.index.file(named: "a.py", light: false))
+        let intact = try #require(h.library.index.file(named: "a.rb", light: false))
+
+        try Data(svg("red").utf8).write(to: h.store.url(of: damaged))
+        #expect(isPending(h.library.file("a.py", light: false)))
+        try await drain { h.draws.arrivals == 1 }
+        let drawn = IconBitmap.draw(h.store.url(of: damaged), program: builtProgram)
+        #expect(h.store.add(.fileExtension, "py", image: image).failure == nil)
+        #expect(try Data(contentsOf: h.store.url(of: damaged)) == Data(contentsOf: image))
+        #expect(drawn?.isIntact == false)
+        h.draws.release(0, drawn)
+        try await drain { self.isImage(h.library.file("a.py", light: false)) }
+
+        #expect(isPending(h.library.file("a.rb", light: false)))
+        try await drain { h.draws.arrivals == 2 }
+        h.draws.release(1, IconBitmap.draw(h.store.url(of: intact), program: builtProgram))
+        // The other one came later: when it has been written, the damaged one has had its time, too
+        try await settle { h.library.builtIn.kept(intact, scale: 2) != nil }
+        #expect(h.library.builtIn.kept(damaged, scale: 2) == nil)
     }
 }
 
 @Suite struct IconBitmapTests {
     @Test func aStoredImageIsDrawnAtTheSizeOfAnIcon() throws {
         let dir = try TempDir()
-        let image = try #require(IconBitmap.draw(try dir.file("a.svg", svg("red")), program: builtProgram))
+        let image = try #require(IconBitmap.draw(try dir.file("a.svg", svg("red")), program: builtProgram)).image
         #expect(image.width == 32)
         #expect(image.height == 32)
         // Not an empty bitmap: the middle is red
@@ -604,7 +631,7 @@ private func svg(_ color: String) -> String {
         #expect(data[middle + 3] == 255)
         // A wide image keeps its proportions: above and below it nothing is drawn
         let wide = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 8\"><rect width=\"32\" height=\"8\" fill=\"red\"/></svg>"
-        let fitted = try #require(IconBitmap.draw(try dir.file("wide.svg", wide), program: builtProgram))
+        let fitted = try #require(IconBitmap.draw(try dir.file("wide.svg", wide), program: builtProgram)).image
         let pixels = try #require(fitted.dataProvider?.data as Data?)
         #expect(pixels[2 * fitted.bytesPerRow + 16 * 4 + 3] == 0)
         #expect(pixels[16 * fitted.bytesPerRow + 16 * 4 + 3] == 255)

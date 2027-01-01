@@ -90,9 +90,9 @@ final class BuiltInIconImages {
         return cache.pixels(name, count: IconBitmap.byteCount(side: side)).flatMap { IconBitmap.image($0, side: side) }
     }
 
-    func keep(_ image: CGImage, as name: String, if isWorthIt: @escaping @Sendable () -> Bool = { true }) {
+    func keep(_ image: CGImage, as name: String) {
         guard let cache, let pixels = IconBitmap.pixels(image) else { return }
-        write { if isWorthIt() { cache.keep(pixels, as: name) } }
+        write { cache.keep(pixels, as: name) }
     }
 
     private static func side(_ scale: CGFloat) -> Int { Int((IconBitmap.points * scale).rounded(.up)) }
