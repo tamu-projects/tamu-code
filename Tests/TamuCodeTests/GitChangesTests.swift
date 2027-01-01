@@ -83,9 +83,10 @@ import TamuCore
         #expect(commit == [ChangedFile(path: "caf\u{FFFD}", status: .added, isExact: false),
                            ChangedFile(path: "caf\u{FFFD}", status: .deleted)])
         // Asked for by the name it is shown as, git would answer for the other file
-        #expect(throws: GitClient.Failure.self) {
+        let failure = #expect(throws: GitClient.Failure.self) {
             try GitChanges.diff(of: commit[0], from: .workTree, top: FileManager.default.temporaryDirectory)
         }
+        #expect(failure?.message == "not a name git knows") // git was not asked at all
     }
 }
 
