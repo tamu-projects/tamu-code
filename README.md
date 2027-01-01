@@ -64,7 +64,7 @@ The file name's extension decides how a file is shown.
 | Markdown | `md`, `markdown` | text in the editor, with a preview as a page |
 | CSV | `csv` | text in the editor, with a preview as a table (up to 20,000 rows and 200 columns) |
 | SVG | `svg` | text in the editor, with its image next to it |
-| Images | `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` | an image (view only) |
+| Images | `png`, `jpg`, `jpeg`, `gif`, `webp`, `heic` | an image (view only, up to 268 million pixels; an animated `png` with more in all its frames does not move) |
 | PDF | `pdf` | pages (view only) |
 | Office documents | `xlsx`, `docx` | the system's Quick Look preview (view only) |
 | 3D models | `usdz`, `usd`, `usda`, `usdc`, `obj`, `stl`, `ply`, `abc` | a model to turn, move and zoom (view only, up to 64 MB). glTF is not supported. |

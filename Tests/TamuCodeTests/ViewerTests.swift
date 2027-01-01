@@ -73,6 +73,61 @@ func viewerTab(_ url: URL) -> Tab {
         #expect(ImageViewer(file: dir.path("missing.png")) == nil)
     }
 
+    /// The size is in the head of the file, whatever follows: a few hundred bytes can ask for any amount of memory
+    @Test func anImageWithTooManyPixelsIsRefusedBeforeItIsDrawn() throws {
+        func heic(_ width: UInt32, _ height: UInt32) throws -> Data {
+            var data = try TamuCodeTests.heic(), from = data.startIndex, found = 0
+            while let box = data.range(of: Data("ispe".utf8), in: from..<data.endIndex) {
+                let size = [width, height].flatMap { side in stride(from: 24, through: 0, by: -8).map { UInt8(truncatingIfNeeded: side >> $0) } }
+                data.replaceSubrange(box.upperBound + 4 ..< box.upperBound + 12, with: size)
+                (from, found) = (box.upperBound, found + 1)
+            }
+            try #require(found > 0)
+            return data
+        }
+        let dir = try TempDir()
+        let file = try dir.file("a.heic", heic(16384, 16384))
+        let viewer = try #require(ImageViewer(file: file))
+        let image = try #require(viewer.image)
+        #expect(image.representations.map(\.pixelsHigh) == [16384])
+        #expect(ImageViewer(file: try dir.file("large.heic", heic(16384, 16385))) == nil)
+        #expect(ImageViewer(file: try dir.file("huge.heic", heic(60000, 60000))) == nil)
+        // One that takes the place of the image on screen leaves it there
+        viewer.reload(dir.path("large.heic"))
+        #expect(viewer.image === image)
+        viewer.reload(try dir.file("small.heic", TamuCodeTests.heic()))
+        #expect(viewer.image !== image)
+
+        let viewers = ViewerController()
+        let tab = viewerTab(dir.path("large.heic"))
+        viewers.show(tab, language: .en)
+        #expect((viewers.viewer(of: tab) as? MessageViewer)?.message == L10n.string(.unreadableFile, .en))
+    }
+
+    /// The image view keeps every frame of an animated PNG that it has shown: each can be small enough, and all of them
+    /// not be
+    @Test func anAnimatedPNGWithTooManyPixelsInAllIsShownWithoutMoving() throws {
+        let side = 4096
+        let dots = try #require(CGDataProvider(data: Data(count: side * side / 8) as CFData))
+        let frame = try #require(CGImage(
+            width: side, height: side, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: side / 8, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: [], provider: dots, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        func animated(_ frames: Int) throws -> Data {
+            let data = NSMutableData()
+            let destination = try #require(CGImageDestinationCreateWithData(data, "public.png" as CFString, frames, nil))
+            for _ in 0..<frames { CGImageDestinationAddImage(destination, frame, nil) }
+            try #require(CGImageDestinationFinalize(destination))
+            return data as Data
+        }
+        let dir = try TempDir()
+        let viewer = try #require(ImageViewer(file: try dir.file("a.png", animated(16))))
+        #expect(viewer.image?.representations.count == 16)
+        viewer.reload(try dir.file("b.png", animated(17)))
+        #expect(viewer.image?.representations.count == 1)
+        #expect(viewer.image?.size == NSSize(width: side, height: side))
+        #expect(ImageViewer(file: dir.path("b.png"))?.image?.representations.count == 1)
+    }
+
     @Test func aPDFIsShownWithItsPages() throws {
         let dir = try TempDir()
         let viewer = try #require(PDFViewer(file: try dir.file("paper.pdf", pdfData(pages: 3))))

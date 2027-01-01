@@ -61,8 +61,21 @@ final class ImageViewer: PreviewViewer, FileViewer {
         if let image = Self.drawable(NSImage(contentsOf: file)) { imageView.image = image }
     }
 
+    /// An image file of 400 KB can have so many pixels that they take the app with them, and the edits in its other tabs.
+    /// Up to here they take about 1 GB, or 2 when the colors are 16 bits deep. No camera makes as many.
+    private static let pixelLimit = 1 << 28
+
+    /// An image that was read and not drawn yet has only said how many pixels it has: they are laid out to draw it
     private static func drawable(_ image: NSImage?) -> NSImage? {
-        guard let image, image.isValid, !image.representations.isEmpty else { return nil }
+        guard let image, image.isValid else { return nil }
+        let pixels = image.representations.map { $0.pixelsWide * $0.pixelsHigh }
+        guard let largest = pixels.max(), largest <= pixelLimit else { return nil }
+        // The image view keeps every frame of an animated PNG that it has shown, and of no other kind. When all of them
+        // would be too much, the first is shown alone.
+        if pixels.reduce(0, +) > pixelLimit, let first = (image.representations[0] as? NSBitmapImageRep)?.cgImage,
+           first.utType as String? == "public.png" {
+            return NSImage(cgImage: first, size: image.size)
+        }
         return image
     }
 }
